@@ -35,9 +35,13 @@ export function canSeeAllTeams(actor: Actor): boolean {
   return actor.roles.includes('compliance');
 }
 
+export function canViewTeamRefunds(actor: Actor): boolean {
+  return actor.roles.includes('agent') || actor.roles.includes('manager');
+}
+
 export function canViewRefund(actor: Actor, actorTeams: string[], refund: Pick<RefundRecord, 'team'>): boolean {
   if (canSeeAllTeams(actor)) return true;
-  if (!actor.roles.includes('agent') && !actor.roles.includes('manager')) return false;
+  if (!canViewTeamRefunds(actor)) return false;
   return actorTeams.includes(refund.team);
 }
 

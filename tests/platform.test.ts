@@ -46,7 +46,7 @@ describe.each(ADAPTERS)('platform rules (%s adapter)', (kind) => {
     it("an agent can't list or open another team's refunds", async () => {
       const r = await submitRefund(ds, { dollars: 120 });
 
-      const visible = await platform.listRefunds(otherTeamAgent);
+      const { refunds: visible } = await platform.listRefunds(otherTeamAgent);
       expect(visible.map((x) => x.id)).not.toContain(r.id);
 
       const err = await denied(platform.getRefund(otherTeamAgent, r.id));
@@ -58,9 +58,15 @@ describe.each(ADAPTERS)('platform rules (%s adapter)', (kind) => {
       const mine = await submitRefund(ds, { dollars: 50 });
       const theirs = await submitRefund(ds, { team: 'card-disputes', customer: OTHER_CUSTOMER, dollars: 60 });
 
-      expect((await platform.listRefunds(manager)).map((r) => r.id)).toEqual([mine.id]);
-      expect((await platform.listRefunds(otherTeamAgent)).map((r) => r.id)).toEqual([theirs.id]);
-      expect((await platform.listRefunds(compliance)).map((r) => r.id).sort()).toEqual([mine.id, theirs.id].sort());
+      expect((await platform.listRefunds(manager)).refunds.map((r) => r.id)).toEqual([mine.id]);
+      expect((await platform.listRefunds(otherTeamAgent)).refunds.map((r) => r.id)).toEqual([theirs.id]);
+      expect((await platform.listRefunds(compliance)).refunds.map((r) => r.id).sort()).toEqual([mine.id, theirs.id].sort());
+    });
+
+    it('reports the team scope each list was drawn from', async () => {
+      expect((await platform.listRefunds(manager)).scope).toEqual(['payments-ops']);
+      expect((await platform.listRefunds(otherTeamAgent)).scope).toEqual(['card-disputes']);
+      expect((await platform.listRefunds(compliance)).scope).toBe('all');
     });
 
     it('opening or deciding a missing refund is denied as not found, and audited', async () => {
@@ -146,7 +152,7 @@ describe.each(ADAPTERS)('platform rules (%s adapter)', (kind) => {
 
     it('rejects decisions other than approve or reject', async () => {
       const r = await submitRefund(ds, { dollars: 100 });
-      expect((await denied(platform.decide(manager, r.id, 'refund-it' as 'approve'))).code).toBe('invalid_input');
+      expect((await denied(platform.decide(manager, r.id, 'refund-it'))).code).toBe('invalid_input');
     });
   });
 
