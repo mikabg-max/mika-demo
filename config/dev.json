@@ -1,0 +1,8 @@
+{
+  "env": "dev",
+  "allowedDataSources": ["postgres", "json"],
+  "allowSeedData": true,
+  "sessionMinutes": 30,
+  "cookieSecure": false,
+  "requireHttpsBaseUrl": false
+}

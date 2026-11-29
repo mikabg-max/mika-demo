@@ -1,0 +1,8 @@
+{
+  "env": "prod",
+  "allowedDataSources": ["postgres"],
+  "allowSeedData": false,
+  "sessionMinutes": 30,
+  "cookieSecure": true,
+  "requireHttpsBaseUrl": true
+}
