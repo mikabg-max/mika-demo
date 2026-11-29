@@ -155,7 +155,7 @@ export function listPage(ctx: PageCtx, refunds: RefundRow[], scope: string, filt
               <td class="num">${formatCents(r.amountCents)}</td>
               <td>${statusPill(r.status)}</td>
               <td>${deciderChip(r)}</td>
-              <td class="small"><span class="nowrap">${day(r.createdAt)}</span><div class="muted">by customer</div></td>
+              <td class="small nowrap">${day(r.createdAt)}</td>
               <td class="act">${rowActions(ctx, r, filter)}</td>
               <td><a class="chev" href="/refunds/${r.id}" aria-label="Open refund #${r.id}">${icon('chevron')}</a></td>
             </tr>`,
