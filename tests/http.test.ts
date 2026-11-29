@@ -120,9 +120,12 @@ describe.each(ADAPTERS)('http (%s adapter)', (kind) => {
     expect((await ds.getRefund(r.id))!.status).toBe('pending');
   });
 
-  it('non-compliance users get a refusal on the audit page, and it is audited', async () => {
-    const { agentReq } = await signIn({ email: manager.email, groups: ['refunds-manager'] });
-    await agentReq.get('/audit').expect(403);
-    expect(await lastAudit(ds)).toMatchObject({ action: 'view_audit', result: 'denied' });
+  it('every refunds group sees the Audit log link and can open it, and the view is audited', async () => {
+    for (const group of ['refunds-agent', 'refunds-manager', 'refunds-compliance']) {
+      const { agentReq } = await signIn({ email: `${group}@example.com`, groups: [group] });
+      expect((await agentReq.get('/refunds').expect(200)).text).toContain('href="/audit"');
+      await agentReq.get('/audit').expect(200);
+      expect(await lastAudit(ds)).toMatchObject({ actorEmail: `${group}@example.com`, action: 'view_audit', result: 'success' });
+    }
   });
 });

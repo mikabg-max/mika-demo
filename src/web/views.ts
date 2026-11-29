@@ -49,7 +49,7 @@ export function layout(title: string, ctx: PageCtx, body: Html, bodyClass = ''):
     ? html`<nav class="nav"><div class="nav-in">
         <a class="brand" href="/refunds"><span class="mark">${icon('refund')}</span>Refunds</a>
         <div class="nav-links">
-          ${a.roles.includes('compliance') ? html`<a href="/audit" class="${ctx.active === 'audit' ? 'on' : ''}">Audit log</a>` : ''}
+          <a href="/audit" class="${ctx.active === 'audit' ? 'on' : ''}">Audit log</a>
         </div>
         <div class="who">
           <div class="who-text"><b>${a.email}</b><span>${a.roles.map(roleName).join(' · ')}</span></div>

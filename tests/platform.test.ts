@@ -165,8 +165,9 @@ describe.each(ADAPTERS)('platform rules (%s adapter)', (kind) => {
       expect(actions).toEqual(['view_refund:success', 'approve:success', 'view_audit:success']);
     });
 
-    it('only compliance can read the audit log', async () => {
-      expect((await denied(platform.listAudit(manager))).code).toBe('not_permitted');
+    it('every refunds role can read the audit log; an actor with no role cannot', async () => {
+      for (const actor of [agent, manager, compliance]) expect((await platform.listAudit(actor)).length).toBeGreaterThan(0);
+      expect((await denied(platform.listAudit({ ...agent, roles: [] }))).code).toBe('not_permitted');
       expect(await lastAudit(ds)).toMatchObject({ action: 'view_audit', result: 'denied' });
     });
 

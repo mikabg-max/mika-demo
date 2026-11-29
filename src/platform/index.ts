@@ -158,8 +158,8 @@ export class Platform {
   }
 
   async listAudit(actor: Actor): Promise<AuditEntry[]> {
-    if (!actor.roles.includes('compliance')) {
-      await this.deny(actor, 'view_audit', 'audit_log', 'not_permitted', 'Only compliance can view the audit log.');
+    if (actor.roles.length === 0) {
+      await this.deny(actor, 'view_audit', 'audit_log', 'not_permitted', 'You need a refunds role to view the audit log.');
     }
     await this.audit(this.entry(actor, 'view_audit', 'audit_log', 'success'));
     return this.ds.listAudit();
