@@ -67,7 +67,7 @@ describe.each(ADAPTERS)('http (%s adapter)', (kind) => {
     expect(bigPage.text).toContain('***-**-4321');
     expect(bigPage.text).not.toContain(CUSTOMER.ssn);
     expect(bigPage.text).not.toContain('value="approve"');
-    expect(bigPage.text).toContain('only be approved or rejected by a manager');
+    expect(bigPage.text).toContain('You can approve or reject refunds up to $500.00');
 
     const smallPage = await agentReq.get(`/refunds/${small.id}`).expect(200);
     expect(smallPage.text).toContain('value="approve"');

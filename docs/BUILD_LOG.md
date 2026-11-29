@@ -39,3 +39,4 @@ Started 16:54 PST on 2026-11-28 (spec received). Times below are wall-clock and 
 ## Approval model change (after review)
 
 - Mika clarified that employees only act on refunds; customers submit them. Removed the create flow (route, page, `Platform.createRefund`) and the tiered manager + compliance sign-off. Now each refund gets one decision: agents and compliance can approve or reject up to $500, managers any amount (`policy.decidersFor`). Postgres and the JSON adapter both refuse a non-manager decision over $500 as a second line. Seeds are pending customer requests. ~10 min.
+- Follow-up: compliance's limit raised to $5,000 (agent $500, manager unlimited), in `policy.DECISION_LIMIT_CENTS` and in both adapters' decision guards.

@@ -1,8 +1,10 @@
 import type { Actor, RefundRecord, Role } from './types.js';
 import type { DenialCode } from './errors.js';
 
-/** Agents and compliance may decide refunds up to this amount; above it, only managers. */
-export const ANY_ROLE_MAX_CENTS = 500_00;
+/** The largest refund each role may approve or reject. */
+export const AGENT_MAX_CENTS = 500_00;
+export const COMPLIANCE_MAX_CENTS = 5_000_00;
+export const DECISION_LIMIT_CENTS: Record<Role, number> = { agent: AGENT_MAX_CENTS, compliance: COMPLIANCE_MAX_CENTS, manager: Infinity };
 
 export const GROUP_ROLE_MAP: Record<string, Role> = {
   'refunds-agent': 'agent',
@@ -26,7 +28,7 @@ export function roleLabel(actor: Pick<Actor, 'roles'>): string {
 
 /** Who may approve or reject a refund of this amount. */
 export function decidersFor(amountCents: number): Role[] {
-  return amountCents <= ANY_ROLE_MAX_CENTS ? ['manager', 'agent', 'compliance'] : ['manager'];
+  return (['manager', 'compliance', 'agent'] as const).filter((r) => amountCents <= DECISION_LIMIT_CENTS[r]);
 }
 
 export function canSeeAllTeams(actor: Actor): boolean {
@@ -62,7 +64,9 @@ export function canDecide(actor: Actor, actorTeams: string[], refund: RefundReco
   const deciders = decidersFor(refund.amountCents);
   const role = deciders.find((r) => actor.roles.includes(r));
   if (!role) {
-    return { allowed: false, code: 'not_permitted', reason: `Refunds over ${formatCents(ANY_ROLE_MAX_CENTS)} can only be approved or rejected by a manager.` };
+    const limit = Math.max(0, ...actor.roles.map((r) => DECISION_LIMIT_CENTS[r]));
+    const who = deciders.includes('compliance') ? 'a manager or compliance' : 'a manager';
+    return { allowed: false, code: 'not_permitted', reason: `You can approve or reject refunds up to ${formatCents(limit)}. This one needs ${who}.` };
   }
   return { allowed: true, role };
 }

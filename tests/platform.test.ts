@@ -105,18 +105,20 @@ describe.each(ADAPTERS)('platform rules (%s adapter)', (kind) => {
       expect((await platform.decide(manager, m.id, 'approve')).status).toBe('approved');
     });
 
-    it('over $500 only a manager can decide, and refusals are audited', async () => {
-      const r = await submitRefund(ds, { dollars: 500.01 });
-      for (const [actor, decision] of [[agent, 'approve'], [agent, 'reject'], [compliance, 'approve'], [compliance, 'reject']] as const) {
-        const detail = await platform.getRefund(actor, r.id);
-        expect(detail.decide).toMatchObject({ allowed: false, code: 'not_permitted' });
-        const err = await denied(platform.decide(actor, r.id, decision));
-        expect(err.code).toBe('not_permitted');
-        expect(err.message).toMatch(/only be approved or rejected by a manager/);
-        expect(await lastAudit(ds)).toMatchObject({ actorEmail: actor.email, action: decision, result: 'denied' });
-      }
-      expect((await platform.decide(manager, r.id, 'reject')).status).toBe('rejected');
-    });
+    for (const [actor, max, label] of [[agent, 500, '$500.00'], [compliance, 5000, '$5,000.00']] as const) {
+      it(`${actor.roles[0]} can decide up to ${label} and is refused above it, with an audit row`, async () => {
+        const atLimit = await submitRefund(ds, { dollars: max });
+        expect((await platform.decide(actor, atLimit.id, 'approve')).status).toBe('approved');
+        const over = await submitRefund(ds, { dollars: max + 0.01 });
+        for (const decision of ['approve', 'reject'] as const) {
+          expect((await platform.getRefund(actor, over.id)).decide).toMatchObject({ allowed: false, code: 'not_permitted' });
+          const err = await denied(platform.decide(actor, over.id, decision));
+          expect(err.message).toContain(`up to ${label}`);
+          expect(await lastAudit(ds)).toMatchObject({ actorEmail: actor.email, action: decision, result: 'denied' });
+        }
+        expect((await platform.decide(manager, over.id, 'reject')).status).toBe('rejected');
+      });
+    }
 
     it('a manager can approve any amount', async () => {
       const r = await submitRefund(ds, { dollars: 12_000 });
@@ -140,9 +142,11 @@ describe.each(ADAPTERS)('platform rules (%s adapter)', (kind) => {
       await expect(ds.recordDecision({ refundId: r.id, decidedBy: manager.email, role: 'manager', decision: 'approve', comment: '', newStatus: 'approved' })).rejects.toThrow();
     });
 
-    it('the data layer refuses a non-manager decision over $500 even if the policy check is bypassed', async () => {
+    it('the data layer enforces the role limits even if the policy check is bypassed', async () => {
       const r = await submitRefund(ds, { dollars: 800 });
-      await expect(ds.recordDecision({ refundId: r.id, decidedBy: agent.email, role: 'agent', decision: 'approve', comment: '', newStatus: 'approved' })).rejects.toThrow(/manager/);
+      await expect(ds.recordDecision({ refundId: r.id, decidedBy: agent.email, role: 'agent', decision: 'approve', comment: '', newStatus: 'approved' })).rejects.toThrow(/up to \$500/);
+      const big = await submitRefund(ds, { dollars: 6000 });
+      await expect(ds.recordDecision({ refundId: big.id, decidedBy: compliance.email, role: 'compliance', decision: 'approve', comment: '', newStatus: 'approved' })).rejects.toThrow(/up to \$5,000/);
     });
 
     it('rejects decisions other than approve or reject', async () => {

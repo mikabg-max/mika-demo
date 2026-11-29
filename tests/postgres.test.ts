@@ -35,7 +35,7 @@ describe('postgres integrity guards', () => {
     ).rejects.toThrow(/self-approval/);
     await expect(
       ds.rawQuery(`INSERT INTO decisions (refund_id, decided_by, role, decision) VALUES ($1, $2, 'agent', 'approve')`, [refundId, agent.email]),
-    ).rejects.toThrow(/need a manager/);
+    ).rejects.toThrow(/up to \$500/);
     await ds.rawQuery(`INSERT INTO decisions (refund_id, decided_by, role, decision) VALUES ($1, $2, 'manager', 'approve')`, [refundId, manager.email]);
     await ds.rawQuery(`UPDATE refunds SET status = 'approved' WHERE id = $1`, [refundId]);
     await expect(ds.rawQuery(`UPDATE refunds SET status = 'rejected' WHERE id = $1`, [refundId])).rejects.toThrow(/already approved/);

@@ -23,7 +23,7 @@ import type {
 
 export { PlatformDenied } from './errors.js';
 export * from './types.js';
-export { ANY_ROLE_MAX_CENTS, decidersFor, formatCents } from './policy.js';
+export { AGENT_MAX_CENTS, COMPLIANCE_MAX_CENTS, decidersFor, formatCents } from './policy.js';
 
 export interface IdentityClaims {
   email?: unknown;

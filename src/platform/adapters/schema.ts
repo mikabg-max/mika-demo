@@ -88,8 +88,11 @@ BEGIN
   IF EXISTS (SELECT 1 FROM refunds WHERE id = NEW.refund_id AND status <> 'pending') THEN
     RAISE EXCEPTION 'refund is already decided';
   END IF;
-  IF NEW.role <> 'manager' AND EXISTS (SELECT 1 FROM refunds WHERE id = NEW.refund_id AND amount_cents > 50000) THEN
-    RAISE EXCEPTION 'refunds over $500 need a manager';
+  IF NEW.role = 'agent' AND EXISTS (SELECT 1 FROM refunds WHERE id = NEW.refund_id AND amount_cents > 50000) THEN
+    RAISE EXCEPTION 'agents can only decide refunds up to $500';
+  END IF;
+  IF NEW.role = 'compliance' AND EXISTS (SELECT 1 FROM refunds WHERE id = NEW.refund_id AND amount_cents > 500000) THEN
+    RAISE EXCEPTION 'compliance can only decide refunds up to $5,000';
   END IF;
   RETURN NEW;
 END $$;

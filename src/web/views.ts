@@ -1,4 +1,4 @@
-import { ANY_ROLE_MAX_CENTS, formatCents, type Actor, type AuditEntry, type RefundDetail, type RefundView } from '../platform/index.js';
+import { decidersFor, formatCents, type Actor, type AuditEntry, type RefundDetail, type RefundView } from '../platform/index.js';
 import { Html, html } from './html.js';
 
 export interface PageCtx {
@@ -104,12 +104,15 @@ export function messagePage(ctx: PageCtx, title: string, message: string, kind: 
   );
 }
 
-const managerOnly = (r: Pick<RefundView, 'amountCents'>) => r.amountCents > ANY_ROLE_MAX_CENTS;
+const whoCanDecide = (amountCents: number) => {
+  const n = decidersFor(amountCents).length;
+  return n === 3 ? 'Any role' : n === 2 ? 'Manager or compliance' : 'Manager';
+};
 
 function deciderChip(r: RefundView): Html {
   const dec = r.decisions[0];
   if (dec) return html`<span class="chip ${dec.decision === 'approve' ? 'done' : 'no'}">${icon(dec.decision === 'approve' ? 'check' : 'x')}${roleName(dec.role)}</span>`;
-  return managerOnly(r) ? html`<span class="chip">${icon('person')}Manager</span>` : html`<span class="chip">${icon('people')}Any role</span>`;
+  return html`<span class="chip">${icon(decidersFor(r.amountCents).length === 1 ? 'person' : 'people')}${whoCanDecide(r.amountCents)}</span>`;
 }
 
 export function listPage(ctx: PageCtx, refunds: RefundView[], scope: string, filter: StatusFilter = 'all'): string {
@@ -197,7 +200,7 @@ export function detailPage(ctx: PageCtx, d: RefundDetail, flash?: { kind: 'ok' |
                 ${dec.comment ? html`<blockquote>${dec.comment}</blockquote>` : ''}</div></li>`;
             }
             return html`<li><span class="node wait">${icon('clock')}</span><div class="t"><b>Waiting for a decision</b>
-              <span class="muted">${managerOnly(r) ? `Over ${formatCents(ANY_ROLE_MAX_CENTS)}: only a manager can approve or reject.` : `${formatCents(ANY_ROLE_MAX_CENTS)} or less: any agent, manager or compliance reviewer can approve or reject.`}</span></div></li>`;
+              <span class="muted">Can approve or reject: ${whoCanDecide(r.amountCents).toLowerCase()}. Agents up to $500, compliance up to $5,000, managers any amount.</span></div></li>`;
           })()}</ul>
         </div>
         <div class="card"><div class="card-h"><h2>Decision</h2></div><div class="card-b">

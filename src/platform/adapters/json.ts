@@ -133,7 +133,8 @@ export class JsonDataSource implements DataSource {
       if (!r) throw new IntegrityError('unknown refund');
       if (r.status !== 'pending') throw new IntegrityError(`refund ${r.id} is already ${r.status} and cannot change`);
       if (r.createdBy === d.decidedBy) throw new IntegrityError('self-approval is not allowed');
-      if (d.role !== 'manager' && r.amountCents > 50_000) throw new IntegrityError('refunds over $500 need a manager');
+      if (d.role === 'agent' && r.amountCents > 50_000) throw new IntegrityError('agents can only decide refunds up to $500');
+      if (d.role === 'compliance' && r.amountCents > 500_000) throw new IntegrityError('compliance can only decide refunds up to $5,000');
       if (s.decisions.some((x) => x.refundId === d.refundId)) throw new IntegrityError('duplicate decision');
       s.decisions.push({ refundId: d.refundId, decidedBy: d.decidedBy, role: d.role, decision: d.decision, comment: d.comment, decidedAt: new Date().toISOString() });
       r.status = d.newStatus;
