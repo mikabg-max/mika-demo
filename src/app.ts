@@ -74,10 +74,17 @@ export function createApp({ platform, idp, config, logger = console }: AppDeps):
     next();
   };
 
+  const sessionFailed = (res: Response, op: 'save' | 'destroy', err: unknown) => {
+    logger.error(`[session] ${op} failed`, err instanceof Error ? err.message : err);
+    res.status(500).send(views.messagePage({}, 'Error', op === 'save' ? 'Could not save your session. Please try again.' : 'Could not end your session. Please try again.'));
+  };
+  const saveThen = (req: Request, res: Response, ok: () => void) => req.session.save((err) => (err ? sessionFailed(res, 'save', err) : ok()));
+  const destroyThen = (req: Request, res: Response, ok: () => void) => req.session.destroy((err) => (err ? sessionFailed(res, 'destroy', err) : ok()));
+
   const requireActor = (req: Request, res: Response, next: NextFunction) => {
     const { actor, loginAt } = req.session;
     if (!actor || !loginAt || Date.now() - loginAt > sessionMs || actor.roles.length === 0) {
-      req.session.destroy(() => res.redirect('/login'));
+      destroyThen(req, res, () => res.redirect('/login'));
       return;
     }
     next();
@@ -92,7 +99,7 @@ export function createApp({ platform, idp, config, logger = console }: AppDeps):
   app.get('/login', async (req, res) => {
     const { url, checks } = await idp.begin();
     req.session.oidc = checks;
-    req.session.save(() => res.redirect(url));
+    saveThen(req, res, () => res.redirect(url));
   });
 
   app.get('/auth/callback', async (req, res) => {
@@ -120,20 +127,23 @@ export function createApp({ platform, idp, config, logger = console }: AppDeps):
       }
       req.session.idToken = idToken;
       if (!result.ok) {
-        req.session.save(() => res.status(403).send(views.forbiddenPage(result.email, result.reason)));
+        saveThen(req, res, () => res.status(403).send(views.forbiddenPage(result.email, result.reason)));
         return;
       }
       req.session.actor = result.actor;
       req.session.loginAt = Date.now();
-      req.session.save(() => res.redirect('/refunds'));
+      saveThen(req, res, () => res.redirect('/refunds'));
     });
   });
 
   const logout = async (req: Request, res: Response) => {
     const { actor, idToken } = req.session;
     if (actor) await platform.recordSignOut(actor);
-    const url = await idp.logoutUrl(idToken).catch(() => config.baseUrl);
-    req.session.destroy(() => {
+    const url = await idp.logoutUrl(idToken).catch((err) => {
+      logger.warn(`[auth] logout url failed: ${oauthErrorCode(err)}`);
+      return config.baseUrl;
+    });
+    destroyThen(req, res, () => {
       res.clearCookie('refunds.sid');
       res.redirect(url);
     });
