@@ -147,7 +147,7 @@ export function listPage(ctx: PageCtx, refunds: RefundRow[], scope: string, filt
         ${
           shown.length === 0
             ? html`<div class="empty">No refunds to show.</div>`
-            : html`<table><thead><tr><th>Customer</th><th>SSN</th><th class="num">Amount</th><th>Status</th><th>Decided by</th><th>Submitted</th><th class="act"></th><th></th></tr></thead><tbody>
+            : html`<table><thead><tr><th>Customer</th><th>SSN</th><th class="num">Amount</th><th>Status</th><th>Decided by</th><th>Submitted</th><th class="act"></th></tr></thead><tbody>
           ${shown.map(
             (r) => html`<tr>
               <td><a class="rowlink cust" href="/refunds/${r.id}">${avatar(r.customerName, 'sm')}<span><b>${r.customerName}</b><span class="muted small">#${r.id} · ${r.team}</span></span></a></td>
@@ -157,7 +157,6 @@ export function listPage(ctx: PageCtx, refunds: RefundRow[], scope: string, filt
               <td>${deciderChip(r)}</td>
               <td class="small nowrap">${day(r.createdAt)}</td>
               <td class="act">${rowActions(ctx, r, filter)}</td>
-              <td><a class="chev" href="/refunds/${r.id}" aria-label="Open refund #${r.id}">${icon('chevron')}</a></td>
             </tr>`,
           )}
           </tbody></table>`
