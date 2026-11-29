@@ -38,4 +38,4 @@ Started 16:54 PST on 2026-11-28 (spec received). Times below are wall-clock and 
 
 ## UI redesign (after first review)
 
-- Mika found the first UI plain. Rebuilt the views in an Apple style: frosted nav bar with segmented links, self-hosted Inter (served from `/static/inter.woff2`, so the CSP stays `'self'`-only), stat tiles and a status segmented filter on the list, Settings-style detail rows, a sign-off timeline, and a hero landing page. Inline `style=` attributes and `data:` URIs were avoided so the CSP didn't need loosening. ~5 min.
+- Mika found the first UI plain. Rebuilt the views in an Apple style: frosted nav bar with segmented links, self-hosted Inter (served from `/static/inter.woff2`, so the CSP stays `'self'`-only), stat tiles and a status segmented filter on the list, Settings-style detail rows, a sign-off timeline, and a plain sign-in card (a marketing-style hero was tried and dropped: this is an internal tool). Inline `style=` attributes and `data:` URIs were avoided so the CSP didn't need loosening. ~5 min.

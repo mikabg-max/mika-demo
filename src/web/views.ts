@@ -65,25 +65,16 @@ export function layout(title: string, ctx: PageCtx, body: Html, bodyClass = ''):
 }
 
 export function landingPage(): string {
-  const feature = (ic: keyof typeof ICONS, color: string, title: string, text: string) =>
-    html`<div class="feature"><div class="ic ${color}">${icon(ic)}</div><b>${title}</b><p>${text}</p></div>`;
   return layout(
     'Sign in',
     {},
-    html`<section class="hero">
+    html`<div class="card center-card">
       <span class="mark lg">${icon('refund')}</span>
-      <h1>Refunds, approved<br><span class="grad">the right way.</span></h1>
-      <p class="sub">Request, approve and audit customer refunds, with the controls built in.</p>
-      <a class="btn lg" href="/login">Sign in with Okta</a>
-      <p class="fine">${icon('lock')}Single sign-on through your company Okta account</p>
-      <div class="features">
-        ${feature('person', 'blue', 'Identity', 'Okta sign-in. Your groups decide what you can do.')}
-        ${feature('eye', 'purple', 'Data permissions', 'Your team’s refunds only. SSNs stay masked.')}
-        ${feature('checkCircle', 'green', 'Approvals', 'Manager and compliance sign-off above set limits.')}
-        ${feature('doc', 'orange', 'Audit', 'Every action and refusal, recorded for good.')}
-      </div>
-    </section>`,
-    'landing',
+      <h1>Refunds</h1>
+      <p class="sub">Internal tool for the payments team. Sign in with your company Okta account.</p>
+      <a class="btn lg wide-block" href="/login">Sign in with Okta</a>
+      <p class="fine">${icon('lock')}Access is limited to refunds groups. All activity is logged.</p>
+    </div>`,
   );
 }
 
@@ -98,7 +89,6 @@ export function forbiddenPage(email: string, reason: string): string {
       <div class="notice">${icon('info')}<span>Signed in as <b>${email}</b>. Ask an Okta admin to add you to a refunds- group.</span></div>
       <p class="mt"><a class="btn secondary" href="/logout">Sign out of Okta</a></p>
     </div>`,
-    'landing',
   );
 }
 
