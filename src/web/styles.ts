@@ -97,6 +97,9 @@ a.rowlink{color:inherit}a.rowlink:hover{text-decoration:none}a.rowlink:hover b{c
 .btn.ghost{background:none;color:var(--blue);padding:6px 10px}.btn.ghost:hover{background:var(--blue-bg)}
 .btn.lg{padding:14px 30px;font-size:17px}
 .btn.wide{flex:1}
+.btn.sm{padding:5px 11px;font-size:12.5px;gap:4px}.btn.sm svg.i{width:13px;height:13px}
+.btn.ok{background:var(--green-bg);color:var(--green)}.btn.ok:hover{background:#d3f0dc}
+.row-actions{display:flex;gap:6px;justify-content:flex-end}.row-actions form{margin:0}td.act{white-space:nowrap}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 
 /* forms */

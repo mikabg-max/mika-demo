@@ -34,6 +34,9 @@ export interface IdentityClaims {
 
 export type SignInResult = { ok: true; actor: Actor } | { ok: false; email: string; reason: string };
 
+/** A list row, plus whether the signed-in user may approve or reject it right now. */
+export type RefundRow = RefundView & { decidable: boolean };
+
 export interface RefundDetail {
   refund: RefundView;
   decide: Check<{ role: Role }>;
@@ -90,7 +93,7 @@ export class Platform {
     return this.ds.teamsForEmail(actor.email);
   }
 
-  async listRefunds(actor: Actor): Promise<RefundView[]> {
+  async listRefunds(actor: Actor): Promise<RefundRow[]> {
     const teams = await this.ds.teamsForEmail(actor.email);
     const scope = canSeeAllTeams(actor) ? 'all' : teams;
     if (scope !== 'all' && !actor.roles.some((r) => r === 'agent' || r === 'manager')) {
@@ -99,7 +102,7 @@ export class Platform {
     const rows = await this.ds.listRefunds({ teams: scope });
     const visible = rows.filter((r) => canViewRefund(actor, teams, r));
     await this.audit(this.entry(actor, 'view_list', 'refunds', 'success', `${visible.length} refunds; scope=${scope === 'all' ? 'all teams' : scope.join(',') || 'none'}`));
-    return visible.map(toView);
+    return visible.map((r) => ({ ...toView(r), decidable: canDecide(actor, teams, r).allowed }));
   }
 
   async getRefund(actor: Actor, id: string): Promise<RefundDetail> {

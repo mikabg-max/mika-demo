@@ -81,6 +81,28 @@ describe.each(ADAPTERS)('http (%s adapter)', (kind) => {
     expect(list.text).not.toContain('New request');
   });
 
+  it('offers Approve/Reject on list rows only where the role may decide, and decides from the list', async () => {
+    const big = await submitRefund(ds, { dollars: 700 });
+    const small = await submitRefund(ds, { dollars: 300 });
+    const { agentReq } = await signIn({ email: agent.email, groups: ['refunds-agent'] });
+    const list = await agentReq.get('/refunds?status=pending').expect(200);
+    expect(list.text).toContain(`aria-label="Approve refund #${small.id}"`);
+    expect(list.text).toContain(`aria-label="Reject refund #${small.id}"`);
+    expect(list.text).not.toContain(`aria-label="Approve refund #${big.id}"`);
+    expect(list.text).not.toContain(`aria-label="Reject refund #${big.id}"`);
+
+    const csrf = /name="_csrf" value="([a-f0-9]+)"/.exec(list.text)![1]!;
+    const res = await agentReq.post(`/refunds/${small.id}/decision`).type('form').send({ _csrf: csrf, decision: 'reject', from: 'list', status: 'pending' }).expect(302);
+    expect(res.headers.location).toBe(`/refunds?decided=reject&id=${small.id}&status=pending`);
+    expect((await ds.getRefund(small.id))!.status).toBe('rejected');
+    const after = await agentReq.get(res.headers.location!).expect(200);
+    expect(after.text).toContain(`Rejected #${small.id}`);
+    expect(after.text).not.toContain(`aria-label="Reject refund #${small.id}"`);
+
+    await agentReq.post(`/refunds/${big.id}/decision`).type('form').send({ _csrf: csrf, decision: 'approve', from: 'list' }).expect(403);
+    expect((await ds.getRefund(big.id))!.status).toBe('pending');
+  });
+
   it('employees have no way to create a refund', async () => {
     const { agentReq } = await signIn({ email: manager.email, groups: ['refunds-manager'] });
     await agentReq.get('/refunds/new').expect(404);

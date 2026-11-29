@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import session from 'express-session';
 import { oauthErrorCode, type IdentityProvider, type OidcChecks } from './auth/oidc.js';
-import { Platform, PlatformDenied, type Actor } from './platform/index.js';
+import { formatCents, Platform, PlatformDenied, type Actor } from './platform/index.js';
 import { CSS, INTER_FONT_PATH } from './web/styles.js';
 import * as views from './web/views.js';
 
@@ -148,14 +148,16 @@ export function createApp({ platform, idp, config, logger = console }: AppDeps):
     const scope = actor.roles.includes('compliance') ? 'All teams' : teams.length ? `Team ${teams.join(', ')}` : 'You are not on a team';
     const status = String(req.query.status ?? 'all');
     const filter: views.StatusFilter = status === 'pending' || status === 'approved' || status === 'rejected' ? status : 'all';
-    res.send(views.listPage(ctx(req), refunds, scope, filter));
+    const decided = refunds.find((r) => r.id === String(req.query.id ?? ''));
+    const flash = decided && flashFor(req.query, decided.status, ` #${decided.id} (${decided.customerName}, ${formatCents(decided.amountCents)})`);
+    res.send(views.listPage(ctx(req), refunds, scope, filter, flash));
   });
 
-  const flashFor = (q: Request['query'], status: string): { kind: 'ok' | 'warn' | 'err'; text: string } | undefined => {
-    if (q.decided === 'approve' && status === 'approved') return { kind: 'ok', text: 'Approved. The refund will be paid to the customer.' };
-    if (q.decided === 'reject' && status === 'rejected') return { kind: 'err', text: 'Rejected. This refund is closed.' };
+  function flashFor(q: Request['query'], status: string, what = ''): { kind: 'ok' | 'warn' | 'err'; text: string } | undefined {
+    if (q.decided === 'approve' && status === 'approved') return { kind: 'ok', text: `Approved${what}. The refund will be paid to the customer.` };
+    if (q.decided === 'reject' && status === 'rejected') return { kind: 'err', text: `Rejected${what}. This refund is closed.` };
     return undefined;
-  };
+  }
 
   app.get('/refunds/:id', requireActor, async (req, res) => {
     const detail = await platform.getRefund(actorOf(req), String(req.params.id));
@@ -166,6 +168,11 @@ export function createApp({ platform, idp, config, logger = console }: AppDeps):
     const id = String(req.params.id);
     const decision = req.body.decision === 'reject' ? 'reject' : req.body.decision === 'approve' ? 'approve' : String(req.body.decision);
     await platform.decide(actorOf(req), id, decision as 'approve' | 'reject', String(req.body.comment ?? ''));
+    if (req.body.from === 'list') {
+      const status = ['pending', 'approved', 'rejected'].includes(req.body.status) ? `&status=${req.body.status}` : '';
+      res.redirect(`/refunds?decided=${decision}&id=${encodeURIComponent(id)}${status}`);
+      return;
+    }
     res.redirect(`/refunds/${id}?decided=${decision}`);
   });
 

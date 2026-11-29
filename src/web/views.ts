@@ -1,4 +1,4 @@
-import { decidersFor, formatCents, type Actor, type AuditEntry, type RefundDetail, type RefundView } from '../platform/index.js';
+import { decidersFor, formatCents, type Actor, type AuditEntry, type RefundDetail, type RefundRow, type RefundView } from '../platform/index.js';
 import { Html, html } from './html.js';
 
 export interface PageCtx {
@@ -115,7 +115,15 @@ function deciderChip(r: RefundView): Html {
   return html`<span class="chip">${icon(decidersFor(r.amountCents).length === 1 ? 'person' : 'people')}${whoCanDecide(r.amountCents)}</span>`;
 }
 
-export function listPage(ctx: PageCtx, refunds: RefundView[], scope: string, filter: StatusFilter = 'all'): string {
+function rowActions(ctx: PageCtx, r: RefundRow, filter: StatusFilter): Html {
+  if (r.status !== 'pending' || !r.decidable) return html``;
+  const btn = (decision: 'approve' | 'reject') => html`<form method="post" action="/refunds/${r.id}/decision">
+      <input type="hidden" name="_csrf" value="${ctx.csrf}"><input type="hidden" name="from" value="list"><input type="hidden" name="status" value="${filter}">
+      <button class="btn sm ${decision === 'approve' ? 'ok' : 'danger'}" type="submit" name="decision" value="${decision}" aria-label="${decision === 'approve' ? 'Approve' : 'Reject'} refund #${r.id}">${icon(decision === 'approve' ? 'check' : 'x')}${decision === 'approve' ? 'Approve' : 'Reject'}</button></form>`;
+  return html`<div class="row-actions">${btn('approve')}${btn('reject')}</div>`;
+}
+
+export function listPage(ctx: PageCtx, refunds: RefundRow[], scope: string, filter: StatusFilter = 'all', flash?: { kind: 'ok' | 'warn' | 'err'; text: string }): string {
   const count = (s: string) => refunds.filter((r) => r.status === s).length;
   const approvedTotal = refunds.filter((r) => r.status === 'approved').reduce((a, r) => a + r.amountCents, 0);
   const shown = filter === 'all' ? refunds : refunds.filter((r) => r.status === filter);
@@ -126,6 +134,7 @@ export function listPage(ctx: PageCtx, refunds: RefundView[], scope: string, fil
     html`<div class="head">
         <div><p class="eyebrow">${icon('people')}${scope}</p><h1>Refund requests</h1></div>
       </div>
+      ${flash ? html`<div class="notice ${flash.kind} flash">${icon(flash.kind === 'ok' ? 'checkCircle' : 'alert')}<span>${flash.text}</span></div>` : ''}
       <div class="stats">
         <div class="stat"><div class="k"><span class="dot pending"></span>Awaiting approval</div><div class="v">${count('pending')}</div></div>
         <div class="stat"><div class="k"><span class="dot approved"></span>Approved</div><div class="v">${count('approved')}</div></div>
@@ -138,7 +147,7 @@ export function listPage(ctx: PageCtx, refunds: RefundView[], scope: string, fil
         ${
           shown.length === 0
             ? html`<div class="empty">No refunds to show.</div>`
-            : html`<table><thead><tr><th>Customer</th><th>SSN</th><th class="num">Amount</th><th>Status</th><th>Decided by</th><th>Submitted</th><th></th></tr></thead><tbody>
+            : html`<table><thead><tr><th>Customer</th><th>SSN</th><th class="num">Amount</th><th>Status</th><th>Decided by</th><th>Submitted</th><th class="act"></th><th></th></tr></thead><tbody>
           ${shown.map(
             (r) => html`<tr>
               <td><a class="rowlink cust" href="/refunds/${r.id}">${avatar(r.customerName, 'sm')}<span><b>${r.customerName}</b><span class="muted small">#${r.id} · ${r.team}</span></span></a></td>
@@ -147,6 +156,7 @@ export function listPage(ctx: PageCtx, refunds: RefundView[], scope: string, fil
               <td>${statusPill(r.status)}</td>
               <td>${deciderChip(r)}</td>
               <td class="small"><span class="nowrap">${day(r.createdAt)}</span><div class="muted">by customer</div></td>
+              <td class="act">${rowActions(ctx, r, filter)}</td>
               <td><a class="chev" href="/refunds/${r.id}" aria-label="Open refund #${r.id}">${icon('chevron')}</a></td>
             </tr>`,
           )}
