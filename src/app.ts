@@ -3,7 +3,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import session from 'express-session';
 import { oauthErrorCode, type IdentityProvider, type OidcChecks } from './auth/oidc.js';
 import { Platform, PlatformDenied, type Actor } from './platform/index.js';
-import { CSS } from './web/styles.js';
+import { CSS, INTER_FONT_PATH } from './web/styles.js';
 import * as views from './web/views.js';
 
 declare module 'express-session' {
@@ -52,6 +52,9 @@ export function createApp({ platform, idp, config, logger = console }: AppDeps):
 
   app.get('/static/app.css', (_req, res) => {
     res.set('Cache-Control', 'public, max-age=300').type('text/css').send(CSS);
+  });
+  app.get('/static/inter.woff2', (_req, res) => {
+    res.sendFile(INTER_FONT_PATH, { headers: { 'Cache-Control': 'public, max-age=86400', 'Content-Type': 'font/woff2' } });
   });
   app.get('/healthz', (_req, res) => {
     res.json({ ok: true });
@@ -143,7 +146,9 @@ export function createApp({ platform, idp, config, logger = console }: AppDeps):
     const actor = actorOf(req);
     const [refunds, teams, create] = [await platform.listRefunds(actor), await platform.teamsFor(actor), await platform.createCheck(actor)];
     const scope = actor.roles.includes('compliance') ? 'All teams' : teams.length ? `Team ${teams.join(', ')}` : 'You are not on a team';
-    res.send(views.listPage(ctx(req), refunds, scope, create.allowed));
+    const status = String(req.query.status ?? 'all');
+    const filter: views.StatusFilter = status === 'pending' || status === 'approved' || status === 'rejected' ? status : 'all';
+    res.send(views.listPage(ctx(req), refunds, scope, create.allowed, filter));
   });
 
   app.get('/refunds/new', requireActor, async (req, res) => {

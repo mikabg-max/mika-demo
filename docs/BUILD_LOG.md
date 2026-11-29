@@ -35,3 +35,7 @@ Started 16:54 PST on 2026-11-28 (spec received). Times below are wall-clock and 
 ## CI workflow placement
 
 - **Push rejected for `.github/workflows/ci.yml`.** Devin's GitHub connection lacks the `workflow` scope, so it can't create workflow files. The workflow is committed at `ci/github-actions-ci.yml`; a repo owner needs to move it to `.github/workflows/ci.yml` (GitHub UI: Add file → paste) for CI to run on every push.
+
+## UI redesign (after first review)
+
+- Mika found the first UI plain. Rebuilt the views in an Apple style: frosted nav bar with segmented links, self-hosted Inter (served from `/static/inter.woff2`, so the CSP stays `'self'`-only), stat tiles and a status segmented filter on the list, Settings-style detail rows, a sign-off timeline, and a hero landing page. Inline `style=` attributes and `data:` URIs were avoided so the CSP didn't need loosening. ~5 min.
