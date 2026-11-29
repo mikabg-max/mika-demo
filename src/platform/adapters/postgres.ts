@@ -33,13 +33,17 @@ export class PostgresDataSource implements DataSource {
     if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error(`invalid schema name: ${schema}`);
     const pool = new pg.Pool({ connectionString: opts.connectionString, options: `-c search_path=${schema}`, max: 10 });
     const client = await pool.connect();
+    let unlockErr: Error | undefined;
     try {
       await client.query('SELECT pg_advisory_lock(727001)');
       await client.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
       await client.query(SCHEMA_SQL);
     } finally {
-      await client.query('SELECT pg_advisory_unlock(727001)').catch(() => undefined);
-      client.release();
+      await client.query('SELECT pg_advisory_unlock(727001)').catch((e: Error) => {
+        unlockErr = e;
+      });
+      // Passing an error makes the pool destroy the client instead of reusing it (it may still hold the lock).
+      client.release(unlockErr);
     }
     return new PostgresDataSource(pool, null);
   }
@@ -186,16 +190,20 @@ export class PostgresDataSource implements DataSource {
   async transaction<T>(fn: (tx: DataSource) => Promise<T>): Promise<T> {
     if (this.client) return fn(this);
     const client = await this.pool.connect();
+    let rollbackErr: Error | undefined;
     try {
       await client.query('BEGIN');
       const result = await fn(new PostgresDataSource(this.pool, client));
       await client.query('COMMIT');
       return result;
     } catch (err) {
-      await client.query('ROLLBACK').catch(() => undefined);
+      await client.query('ROLLBACK').catch((e: Error) => {
+        rollbackErr = e;
+      });
       throw err;
     } finally {
-      client.release();
+      // Passing an error makes the pool destroy the client instead of reusing it mid-transaction.
+      client.release(rollbackErr);
     }
   }
 
