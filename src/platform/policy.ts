@@ -5,6 +5,11 @@ import type { DenialCode } from './errors.js';
 export const AGENT_MAX_CENTS = 500_00;
 export const COMPLIANCE_MAX_CENTS = 5_000_00;
 export const DECISION_LIMIT_CENTS: Record<Role, number> = { agent: AGENT_MAX_CENTS, compliance: COMPLIANCE_MAX_CENTS, manager: Infinity };
+/** The largest refund anyone may submit. */
+export const MAX_REFUND_CENTS = 25_000_00;
+
+export const ROLE_LABEL: Record<Role, string> = { agent: 'Agent', manager: 'Manager', compliance: 'Compliance' };
+const ROLE_PLURAL: Record<Role, string> = { agent: 'agents', manager: 'managers', compliance: 'compliance' };
 
 export const GROUP_ROLE_MAP: Record<string, Role> = {
   'refunds-agent': 'agent',
@@ -29,6 +34,29 @@ export function roleLabel(actor: Pick<Actor, 'roles'>): string {
 /** Who may approve or reject a refund of this amount. */
 export function decidersFor(amountCents: number): Role[] {
   return (['manager', 'compliance', 'agent'] as const).filter((r) => amountCents <= DECISION_LIMIT_CENTS[r]);
+}
+
+/** "Any role" when every role qualifies, otherwise e.g. "Manager or compliance". */
+export function describeDeciders(roles: Role[]): string {
+  if (roles.length === Object.keys(ROLE_LABEL).length) return 'Any role';
+  const labels = roles.map((r, i) => (i === 0 ? ROLE_LABEL[r] : ROLE_LABEL[r].toLowerCase()));
+  return labels.length > 1 ? `${labels.slice(0, -1).join(', ')} or ${labels.at(-1)}` : (labels[0] ?? 'No one');
+}
+
+/** E.g. "Agents up to $500, compliance up to $5,000, managers any amount." */
+export function describeDecisionLimits(): string {
+  const roles = (Object.keys(DECISION_LIMIT_CENTS) as Role[]).sort((a, b) => DECISION_LIMIT_CENTS[a] - DECISION_LIMIT_CENTS[b]);
+  const parts = roles.map((r) => {
+    const limit = DECISION_LIMIT_CENTS[r];
+    return `${ROLE_PLURAL[r]} ${Number.isFinite(limit) ? `up to ${formatDollars(limit)}` : 'any amount'}`;
+  });
+  const sentence = parts.join(', ');
+  return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`;
+}
+
+/** Message raised by the storage guards when a role decides above its limit. */
+export function decisionLimitMessage(role: Role): string {
+  return `${ROLE_PLURAL[role]} can only decide refunds up to ${formatDollars(DECISION_LIMIT_CENTS[role])}`;
 }
 
 export function canSeeAllTeams(actor: Actor): boolean {
@@ -58,7 +86,7 @@ export function canDecide(actor: Actor, actorTeams: string[], refund: RefundReco
   const role = deciders.find((r) => actor.roles.includes(r));
   if (!role) {
     const limit = Math.max(0, ...actor.roles.map((r) => DECISION_LIMIT_CENTS[r]));
-    const who = deciders.includes('compliance') ? 'a manager or compliance' : 'a manager';
+    const who = `a ${describeDeciders(deciders).toLowerCase()}`;
     return { allowed: false, code: 'not_permitted', reason: `You can approve or reject refunds up to ${formatCents(limit)}. This one needs ${who}.` };
   }
   return { allowed: true, role };
@@ -70,4 +98,10 @@ export function maskSsn(ssn: string): string {
 
 export function formatCents(cents: number): string {
   return (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+}
+
+/** Like formatCents, but drops ".00" for whole-dollar amounts. */
+export function formatDollars(cents: number): string {
+  const digits = cents % 100 === 0 ? 0 : 2;
+  return (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
