@@ -81,7 +81,6 @@ export type AuditAction =
   | 'approve'
   | 'reject'
   | 'self_approval_attempt'
-  | 'reveal_ssn'
   | 'view_audit'
   | 'seed';
 

@@ -146,7 +146,7 @@ export function listPage(ctx: PageCtx, refunds: RefundRow[], scope: string, filt
         ${
           shown.length === 0
             ? html`<div class="empty">No refunds to show.</div>`
-            : html`<table><thead><tr><th>Customer</th><th>SSN</th><th class="num">Amount</th><th>Status</th><th>Decided by</th><th>Submitted</th><th class="act"></th></tr></thead><tbody>
+            : html`<div class="tablewrap"><table><thead><tr><th>Customer</th><th>SSN</th><th class="num">Amount</th><th>Status</th><th>Decided by</th><th>Submitted</th><th class="act"></th></tr></thead><tbody>
           ${shown.map(
             (r) => html`<tr>
               <td><a class="rowlink cust" href="/refunds/${r.id}">${avatar(r.customerName, 'sm')}<span><b>${r.customerName}</b><span class="muted small">${r.category} · #${r.id}</span></span></a></td>
@@ -158,13 +158,13 @@ export function listPage(ctx: PageCtx, refunds: RefundRow[], scope: string, filt
               <td class="act">${rowActions(ctx, r, filter)}</td>
             </tr>`,
           )}
-          </tbody></table>`
+          </tbody></table></div>`
         }
       </div>`,
   );
 }
 
-export function detailPage(ctx: PageCtx, d: RefundDetail, flash?: { kind: 'ok' | 'warn' | 'err'; text: string }, revealedSsn?: string): string {
+export function detailPage(ctx: PageCtx, d: RefundDetail, flash?: { kind: 'ok' | 'warn' | 'err'; text: string }): string {
   const r = d.refund;
   const li = (label: string, value: unknown) => html`<div class="li"><span class="lbl">${label}</span><span class="val">${value}</span></div>`;
   const flashIcon = flash?.kind === 'ok' ? icon('checkCircle') : icon(flash?.kind === 'err' ? 'alert' : 'info');
@@ -180,24 +180,13 @@ export function detailPage(ctx: PageCtx, d: RefundDetail, flash?: { kind: 'ok' |
         <div class="card"><div class="card-h"><h2>Details</h2></div><div class="list">
           ${li('Customer', html`<span class="cust end">${avatar(r.customerName, 'sm')}${r.customerName}</span>`)}
           ${li('Email', r.customerEmail)}
-          ${li('SSN', revealedSsn ? html`<span class="revealed">${revealedSsn}</span>` : html`<span class="mono">${r.customerSsnMasked}</span>`)}
+          ${li('SSN', html`<span class="mono">${r.customerSsnMasked}</span>`)}
           ${li('Category', r.category)}
           ${li('Customer explanation', html`<span class="quote">“${r.reason}”</span>`)}
           ${li('Team', r.team)}
           ${li('Submitted by', 'Customer')}
           ${li('Submitted', when(r.createdAt))}
         </div></div>
-        ${
-          d.canRevealSsn && !revealedSsn
-            ? html`<form class="card" method="post" action="/refunds/${r.id}/reveal-ssn">
-            <div class="card-h"><h2>Reveal SSN</h2><span class="pill role plain">${icon('eye')}Compliance only</span></div>
-            <div class="card-b"><input type="hidden" name="_csrf" value="${ctx.csrf}">
-            <div class="field"><label for="ssnReason">Reason for access</label><input id="ssnReason" name="reason" required minlength="5" placeholder="e.g. Identity verification for case 4821">
-            <p class="hint">The reveal and your reason are recorded in the audit log.</p></div>
-            <button class="btn secondary" type="submit">${icon('eye')}Reveal SSN</button></div>
-          </form>`
-            : ''
-        }
       </div>
       <div>
         <div class="card"><div class="card-h"><h2>Approval</h2></div>

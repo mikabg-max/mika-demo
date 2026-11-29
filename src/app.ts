@@ -176,23 +176,6 @@ export function createApp({ platform, idp, config, logger = console }: AppDeps):
     res.redirect(`/refunds/${id}?decided=${decision}`);
   });
 
-  app.post('/refunds/:id/reveal-ssn', requireActor, verifyCsrf, async (req, res) => {
-    const actor = actorOf(req);
-    const id = String(req.params.id);
-    try {
-      const ssn = await platform.revealSsn(actor, id, req.body.reason);
-      const detail = await platform.getRefund(actor, id);
-      res.send(views.detailPage(ctx(req), detail, { kind: 'warn', text: 'SSN revealed for this page view only. The reveal and your reason are in the audit log.' }, ssn));
-    } catch (err) {
-      if (err instanceof PlatformDenied && err.code === 'invalid_input') {
-        const detail = await platform.getRefund(actor, id);
-        res.status(400).send(views.detailPage(ctx(req), detail, { kind: 'err', text: err.message }));
-        return;
-      }
-      throw err;
-    }
-  });
-
   app.get('/audit', requireActor, async (req, res) => {
     res.send(views.auditPage(ctx(req), await platform.listAudit(actorOf(req))));
   });

@@ -103,6 +103,16 @@ describe.each(ADAPTERS)('http (%s adapter)', (kind) => {
     expect((await ds.getRefund(big.id))!.status).toBe('pending');
   });
 
+  it('there is no SSN reveal path', async () => {
+    const r = await submitRefund(ds, { dollars: 100 });
+    const { agentReq } = await signIn({ email: 'sam.smith@example.com', groups: ['refunds-compliance'] });
+    const page = await agentReq.get(`/refunds/${r.id}`).expect(200);
+    expect(page.text).not.toContain('Reveal SSN');
+    expect(page.text).not.toContain(CUSTOMER.ssn);
+    const csrf = /name="_csrf" value="([a-f0-9]+)"/.exec(page.text)![1]!;
+    await agentReq.post(`/refunds/${r.id}/reveal-ssn`).type('form').send({ _csrf: csrf, reason: 'Identity check 4821' }).expect(404);
+  });
+
   it('employees have no way to create a refund', async () => {
     const { agentReq } = await signIn({ email: manager.email, groups: ['refunds-manager'] });
     await agentReq.get('/refunds/new').expect(404);

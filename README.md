@@ -52,7 +52,7 @@ Okta app settings this expects: sign-in redirect `http://localhost:3000/auth/cal
 |---|---|
 | Deny by default: no `refunds-` group → 403, audited | `Platform.signIn`, `requireActor` |
 | Agents/managers see only their team; compliance sees all | `policy.canViewRefund` |
-| SSN masked (`***-**-1234`) for everyone; compliance can reveal with a reason | `toView`, `Platform.revealSsn` |
+| SSN masked (`***-**-1234`) for everyone, with no reveal or export path | `toView` |
 | Refunds are submitted by customers; employees can't create them | no create route (tested in `tests/http.test.ts`) |
 | Approve/reject limits: agent ≤ $500, compliance ≤ $5,000, manager any amount | `policy.DECISION_LIMIT_CENTS` / `canDecide` (+ DB trigger) |
 | One decision per refund; no self-approval; decided refunds are final | `policy.canDecide` (+ DB triggers) |
@@ -68,8 +68,8 @@ Okta users (from the `refunds-*` groups): agent `marcus.lee@example.com`, manage
 The seed loads 12 pending customer requests (from $49.99 to $12,000) into `payments-ops`.
 
 1. **Agent (Marcus).** Sign in as the agent. You see only `payments-ops` refunds, SSNs masked, and no way to create a refund. **Approve** a refund of $500 or less. Open one over $500: no buttons, and the card says you can decide up to $500.
-2. **Compliance (Sam).** Sign in as compliance. You see every team's refunds. **Reject** the $4,750 refund; open the $5,200 one and you get no buttons (compliance decides up to $5,000). Enter a reason under **Reveal SSN** to see the full SSN.
-3. **Manager (Alison).** Sign in as the manager. **Approve** the $12,000 refund and **Reject** another with a comment. Managers can decide any amount. Then open **Audit log** (every refunds role can see it): every sign-in, view, decision, reveal and refusal is listed.
+2. **Compliance (Sam).** Sign in as compliance. You see every team's refunds. **Reject** the $4,750 refund; open the $5,200 one and you get no buttons (compliance decides up to $5,000).
+3. **Manager (Alison).** Sign in as the manager. **Approve** the $12,000 refund and **Reject** another with a comment. Managers can decide any amount. Then open **Audit log** (every refunds role can see it): every sign-in, view, decision and refusal is listed.
 4. **No-group user.** Sign in as an Okta user who isn't in any `refunds-` group: you get the **No access** page, and a `sign_in / denied` row appears in the audit log. If there's no such user, run `npx vitest run -t "no refunds- group"` to show the passing test.
 
 ## Docs

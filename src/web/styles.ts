@@ -63,9 +63,10 @@ h2{font-size:17px;font-weight:600;letter-spacing:-.02em;margin:0}
 
 /* tables */
 table{width:100%;border-collapse:collapse}
-th{text-align:left;font-size:12px;font-weight:500;color:var(--muted);padding:14px 16px 10px;white-space:nowrap}
+th{text-align:left;font-size:12px;font-weight:500;color:var(--muted);padding:14px 10px 10px;white-space:nowrap}
 th:first-child,td:first-child{padding-left:24px}th:last-child,td:last-child{padding-right:24px}
-td{padding:14px 16px;border-top:1px solid var(--line);vertical-align:middle}
+td{padding:13px 10px;border-top:1px solid var(--line);vertical-align:middle}
+th:first-child,td:first-child{padding-left:20px}th:last-child,td:last-child{padding-right:20px}
 tbody tr{transition:background .12s}tbody tr:hover td{background:#fafafa}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}td.num{font-weight:600;letter-spacing:-.02em}
 .cust{display:flex;align-items:center;gap:12px;min-width:0}.cust b{font-weight:550;display:block;color:var(--text)}
@@ -101,7 +102,8 @@ a.rowlink{color:inherit}a.rowlink:hover{text-decoration:none}a.rowlink:hover b{c
 .btn.ok{background:var(--green-bg);color:var(--green)}.btn.ok:hover{background:#d3f0dc}
 .quote{font-style:italic;color:var(--text2);text-align:right;max-width:340px;display:inline-block}
 .row-actions{display:flex;gap:6px;justify-content:flex-end}.row-actions form{margin:0}td.act{white-space:nowrap}
-td.mono,td.num,td.nowrap,.cust .small,.chip{white-space:nowrap}
+td.mono,td.num,td.nowrap,.chip{white-space:nowrap}
+.tablewrap{overflow-x:auto}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 
 /* forms */
@@ -154,7 +156,6 @@ textarea{min-height:96px;resize:vertical}
 .center-card h1{font-size:30px}.center-card .mark.lg{margin-bottom:20px}.wide-block{display:flex;width:100%}
 .fine{margin:16px 0 0;font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px;justify-content:center}.fine svg.i{width:14px;height:14px}.center-card .sub{font-size:16px;margin:10px 0 24px}
 .ic.red{background:var(--red-bg);color:var(--red)}
-.revealed{font-family:ui-monospace,"SF Mono",Menlo,monospace;background:var(--orange-bg);color:#8a3c00;padding:3px 8px;border-radius:6px;font-weight:600}
 .mt{margin-top:16px}
 .card-b.pt{padding-top:24px}.card-b.pt0{padding-top:0}.card-h.pb{padding-bottom:16px}.title-row{gap:14px}.cust.end{justify-content:flex-end}.stats.three{grid-template-columns:repeat(3,1fr)}
 `;

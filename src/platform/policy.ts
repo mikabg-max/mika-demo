@@ -43,13 +43,6 @@ export function canViewRefund(actor: Actor, actorTeams: string[], refund: Pick<R
 
 export type Check<T = object> = ({ allowed: true } & T) | { allowed: false; code: DenialCode; reason: string };
 
-export function canRevealSsn(actor: Actor): Check {
-  if (!actor.roles.includes('compliance')) {
-    return { allowed: false, code: 'not_permitted', reason: 'Only compliance can reveal a customer SSN.' };
-  }
-  return { allowed: true };
-}
-
 /** Single source of truth for "may this actor approve/reject this refund", used by both UI and writes. */
 export function canDecide(actor: Actor, actorTeams: string[], refund: RefundRecord): Check<{ role: Role }> {
   if (!canViewRefund(actor, actorTeams, refund)) {

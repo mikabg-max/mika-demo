@@ -2,7 +2,6 @@ import type { DataSource } from './datasource.js';
 import { PlatformDenied } from './errors.js';
 import {
   canDecide,
-  canRevealSsn,
   canSeeAllTeams,
   canViewRefund,
   maskSsn,
@@ -40,7 +39,6 @@ export type RefundRow = RefundView & { decidable: boolean };
 export interface RefundDetail {
   refund: RefundView;
   decide: Check<{ role: Role }>;
-  canRevealSsn: boolean;
 }
 
 function toView(r: RefundRecord): RefundView {
@@ -113,7 +111,7 @@ export class Platform {
       await this.deny(actor, 'view_refund', `refund:${id}`, 'no_access', "You don't have access to this refund.");
     }
     await this.audit(this.entry(actor, 'view_refund', `refund:${id}`, 'success'));
-    return { refund: toView(refund!), decide: canDecide(actor, teams, refund!), canRevealSsn: canRevealSsn(actor).allowed };
+    return { refund: toView(refund!), decide: canDecide(actor, teams, refund!) };
   }
 
   async decide(actor: Actor, id: string, decision: DecisionKind, comment = ''): Promise<RefundView> {
@@ -143,18 +141,6 @@ export class Platform {
       await this.deny(actor, d.code === 'self_approval' ? 'self_approval_attempt' : decision, `refund:${id}`, d.code, d.reason);
     }
     return toView(result!);
-  }
-
-  async revealSsn(actor: Actor, id: string, reason: unknown): Promise<string> {
-    const target = `refund:${id}`;
-    const check = canRevealSsn(actor);
-    if (!check.allowed) await this.deny(actor, 'reveal_ssn', target, check.code, check.reason);
-    const why = typeof reason === 'string' ? reason.trim() : '';
-    if (why.length < 5) await this.deny(actor, 'reveal_ssn', target, 'invalid_input', 'Enter a reason (at least 5 characters) to reveal the SSN.');
-    const refund = await this.ds.getRefund(id);
-    if (!refund) await this.deny(actor, 'reveal_ssn', target, 'not_found', 'Refund not found.');
-    await this.audit(this.entry(actor, 'reveal_ssn', `${target}; customer:${refund!.customerId}`, 'success', why.slice(0, 500)));
-    return refund!.customerSsn;
   }
 
   async listAudit(actor: Actor): Promise<AuditEntry[]> {

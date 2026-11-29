@@ -81,18 +81,6 @@ describe.each(ADAPTERS)('platform rules (%s adapter)', (kind) => {
       }
     });
 
-    it('only compliance can reveal, only with a reason, and both outcomes are audited', async () => {
-      const r = await submitRefund(ds, { dollars: 75 });
-
-      expect((await denied(platform.revealSsn(agent, r.id, 'I want to see it'))).code).toBe('not_permitted');
-      expect(await lastAudit(ds)).toMatchObject({ actorEmail: agent.email, action: 'reveal_ssn', result: 'denied' });
-
-      expect((await denied(platform.revealSsn(compliance, r.id, '  '))).code).toBe('invalid_input');
-      expect(await lastAudit(ds)).toMatchObject({ actorEmail: compliance.email, action: 'reveal_ssn', result: 'denied' });
-
-      expect(await platform.revealSsn(compliance, r.id, 'KYC check for case 4821')).toBe(CUSTOMER.ssn);
-      expect(await lastAudit(ds)).toMatchObject({ actorEmail: compliance.email, action: 'reveal_ssn', result: 'success', reason: 'KYC check for case 4821' });
-    });
   });
 
   describe('approvals', () => {
