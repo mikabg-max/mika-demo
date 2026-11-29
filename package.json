@@ -1,6 +1,7 @@
 {
-  "name": "mika-demo-refunds",
-  "version": "0.1.0",
+  "name": "refunds-platform",
+  "version": "1.0.0",
+  "description": "Governed refund approvals: Okta sign-in, role and team based access, approval limits and an append-only audit log.",
   "private": true,
   "type": "module",
   "engines": {
