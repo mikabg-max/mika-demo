@@ -1,7 +1,7 @@
 # Next steps (hardening)
 
 1. **Postgres row-level security under the data module.** Run the app as a non-owner role, set `app.user_email` / `app.roles` per transaction (`SET LOCAL`), and add RLS policies on `refunds`, `decisions` and `customers` that mirror `canViewRefund`. A bug in `Platform` then can't leak rows. Revoke `UPDATE/DELETE/TRUNCATE` on `audit_log` from the app role so the trigger is not the only guard.
-2. **Encryption at rest for SSNs.** Store SSNs encrypted with an envelope key from a KMS (AWS KMS / GCP KMS / Vault Transit), keep only the last 4 in clear for masking, and decrypt only inside `Platform.revealSsn`. Add a blind index if lookup by SSN is ever needed.
+2. **Encryption at rest for SSNs.** Store SSNs encrypted with an envelope key from a KMS (AWS KMS / GCP KMS / Vault Transit) and keep only the last 4 in clear for masking. Add a blind index if lookup by SSN is ever needed.
 3. **Governed export gateway (data-loss prevention).** There is no export today. If one is needed, add a single platform-owned export path: allow-listed destinations, column-level policies (SSNs never leave unmasked), approval for bulk exports, size limits, and every export audited with its row count and destination.
 4. **Hash-chained audit log.** Add `prev_hash` and `hash = sha256(prev_hash || row)` on insert (inside the same transaction, under a lock), plus a verifier job. Periodically anchor the head hash somewhere outside the database (e.g. object storage with object lock), so tampering by a DB superuser is detectable.
 5. **Durable session store.** Replace express-session's in-memory store with Postgres or Redis so sessions survive restarts and scale past one process; keep the 30-minute absolute expiry.

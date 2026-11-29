@@ -20,7 +20,7 @@ cp .env.example .env        # fill in the values below
 npm ci
 npm run db:up               # Postgres 16 on :5432 via docker compose
 npm run okta:members        # optional: lists refunds-* group members (needs OKTA_API_TOKEN)
-npm run seed                # 12 fictional refunds in payments-ops, created by AGENT_EMAIL
+npm run seed                # 12 fictional customer-submitted refunds in payments-ops
 npm run dev                 # http://localhost:3000
 ```
 
