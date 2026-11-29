@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 
 export const INTER_FONT_PATH = createRequire(import.meta.url).resolve('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2');
@@ -159,3 +160,5 @@ textarea{min-height:96px;resize:vertical}
 .mt{margin-top:16px}
 .card-b.pt{padding-top:24px}.card-b.pt0{padding-top:0}.card-h.pb{padding-bottom:16px}.title-row{gap:14px}.cust.end{justify-content:flex-end}.stats.three{grid-template-columns:repeat(3,1fr)}
 `;
+
+export const CSS_VERSION = createHash('sha256').update(CSS).digest('hex').slice(0, 10);

@@ -1,3 +1,4 @@
+import { CSS_VERSION } from './styles.js';
 import { decidersFor, formatCents, type Actor, type AuditEntry, type RefundDetail, type RefundRow, type RefundView } from '../platform/index.js';
 import { Html, html } from './html.js';
 
@@ -59,7 +60,7 @@ export function layout(title: string, ctx: PageCtx, body: Html, bodyClass = ''):
       </div></nav>`
     : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${html`${title}`} · Refunds</title><link rel="preload" href="/static/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/app.css"></head><body class="${bodyClass}">${nav}<main>${body}</main></body></html>`;
+<title>${html`${title}`} · Refunds</title><link rel="preload" href="/static/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/static/app.css?v=${CSS_VERSION}"></head><body class="${bodyClass}">${nav}<main>${body}</main></body></html>`;
 }
 
 export function landingPage(): string {
