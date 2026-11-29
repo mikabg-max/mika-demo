@@ -41,4 +41,8 @@ describe('postgres integrity guards', () => {
     await expect(ds.rawQuery(`UPDATE refunds SET status = 'rejected' WHERE id = $1`, [refundId])).rejects.toThrow(/already approved/);
     await expect(ds.rawQuery(`DELETE FROM decisions`)).rejects.toThrow(/immutable/);
   });
+  it('rejects unknown categories and edits to the customer explanation', async () => {
+    await expect(ds.rawQuery(`UPDATE refunds SET category = 'Other' WHERE id = $1`, [refundId])).rejects.toThrow();
+    await expect(ds.rawQuery(`UPDATE refunds SET reason = 'edited' WHERE id = $1`, [refundId])).rejects.toThrow();
+  });
 });

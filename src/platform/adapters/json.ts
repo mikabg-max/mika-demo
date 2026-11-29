@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { IntegrityError, type DataSource } from '../datasource.js';
+import { REFUND_CATEGORIES } from '../types.js';
 import type {
   AuditEntry,
   CustomerRecord,
@@ -120,6 +121,7 @@ export class JsonDataSource implements DataSource {
     return this.write((tx, s) => {
       if (!s.customers.some((c) => c.id === n.customerId)) throw new IntegrityError('unknown customer');
       if (n.amountCents <= 0 || n.amountCents > 2_500_000) throw new IntegrityError('amount out of range');
+      if (!REFUND_CATEGORIES.includes(n.category)) throw new IntegrityError('unknown refund category');
       s.seq.refund += 1;
       const r: StoredRefund = { ...n, createdBy: n.createdBy.toLowerCase(), id: String(s.seq.refund), createdAt: new Date().toISOString() };
       s.refunds.push(r);

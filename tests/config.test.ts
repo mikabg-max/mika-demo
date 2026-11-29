@@ -6,6 +6,7 @@ import { loadConfig, unsafeSettings } from '../src/config.js';
 import { JsonDataSource } from '../src/platform/adapters/json.js';
 import { startPlatform } from '../src/platform/bootstrap.js';
 import { seedDemoData } from '../src/platform/seed.js';
+import { REFUND_CATEGORIES } from '../src/platform/types.js';
 
 const okta = { OKTA_ISSUER: 'https://example.okta.com', OKTA_CLIENT_ID: 'id', OKTA_CLIENT_SECRET: 'secret' };
 
@@ -52,5 +53,7 @@ describe('safe change', () => {
     const refunds = await ds.listRefunds({ teams: 'all' });
     expect(refunds.every((r) => r.createdBy === r.customerEmail && r.status === 'pending' && r.team === 'payments-ops' && r.decisions.length === 0)).toBe(true);
     expect(await ds.teamsForEmail('a@example.com')).toEqual(['payments-ops']);
+    expect(refunds.every((r) => REFUND_CATEGORIES.includes(r.category) && r.reason.length > 10 && r.reason.length <= 80)).toBe(true);
+    expect(new Set(refunds.map((r) => r.category)).size).toBeGreaterThanOrEqual(5);
   });
 });

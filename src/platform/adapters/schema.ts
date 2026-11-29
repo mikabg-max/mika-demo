@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS refunds (
   team text NOT NULL,
   customer_id text NOT NULL REFERENCES customers(id),
   amount_cents integer NOT NULL CHECK (amount_cents > 0 AND amount_cents <= 2500000),
+  category text NOT NULL CHECK (category IN ('Duplicate charge', 'Unauthorized transaction', 'Failed transfer', 'Subscription cancellation', 'Fee dispute', 'Billing error', 'Service outage')),
   reason text NOT NULL,
   status text NOT NULL CHECK (status IN ('pending', 'approved', 'rejected')),
   created_by text NOT NULL CHECK (created_by = lower(created_by)),
@@ -70,7 +71,8 @@ BEGIN
     RAISE EXCEPTION 'refund % is already % and cannot change', OLD.id, OLD.status;
   END IF;
   IF NEW.amount_cents <> OLD.amount_cents OR NEW.created_by <> OLD.created_by
-     OR NEW.team <> OLD.team OR NEW.customer_id <> OLD.customer_id THEN
+     OR NEW.team <> OLD.team OR NEW.customer_id <> OLD.customer_id
+     OR NEW.category <> OLD.category OR NEW.reason <> OLD.reason THEN
     RAISE EXCEPTION 'only the status of a refund can change';
   END IF;
   RETURN NEW;

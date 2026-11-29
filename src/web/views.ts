@@ -149,7 +149,7 @@ export function listPage(ctx: PageCtx, refunds: RefundRow[], scope: string, filt
             : html`<table><thead><tr><th>Customer</th><th>SSN</th><th class="num">Amount</th><th>Status</th><th>Decided by</th><th>Submitted</th><th class="act"></th></tr></thead><tbody>
           ${shown.map(
             (r) => html`<tr>
-              <td><a class="rowlink cust" href="/refunds/${r.id}">${avatar(r.customerName, 'sm')}<span><b>${r.customerName}</b><span class="muted small">#${r.id} · ${r.team}</span></span></a></td>
+              <td><a class="rowlink cust" href="/refunds/${r.id}">${avatar(r.customerName, 'sm')}<span><b>${r.customerName}</b><span class="muted small">${r.category} · #${r.id}</span></span></a></td>
               <td class="mono muted">${r.customerSsnMasked}</td>
               <td class="num">${formatCents(r.amountCents)}</td>
               <td>${statusPill(r.status)}</td>
@@ -181,7 +181,8 @@ export function detailPage(ctx: PageCtx, d: RefundDetail, flash?: { kind: 'ok' |
           ${li('Customer', html`<span class="cust end">${avatar(r.customerName, 'sm')}${r.customerName}</span>`)}
           ${li('Email', r.customerEmail)}
           ${li('SSN', revealedSsn ? html`<span class="revealed">${revealedSsn}</span>` : html`<span class="mono">${r.customerSsnMasked}</span>`)}
-          ${li('Reason', r.reason)}
+          ${li('Category', r.category)}
+          ${li('Customer explanation', html`<span class="quote">“${r.reason}”</span>`)}
           ${li('Team', r.team)}
           ${li('Submitted by', 'Customer')}
           ${li('Submitted', when(r.createdAt))}

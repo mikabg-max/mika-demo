@@ -99,6 +99,7 @@ a.rowlink{color:inherit}a.rowlink:hover{text-decoration:none}a.rowlink:hover b{c
 .btn.wide{flex:1}
 .btn.sm{padding:5px 11px;font-size:12.5px;gap:4px}.btn.sm svg.i{width:13px;height:13px}
 .btn.ok{background:var(--green-bg);color:var(--green)}.btn.ok:hover{background:#d3f0dc}
+.quote{font-style:italic;color:var(--text2);text-align:right;max-width:340px;display:inline-block}
 .row-actions{display:flex;gap:6px;justify-content:flex-end}.row-actions form{margin:0}td.act{white-space:nowrap}
 td.mono,td.num,td.nowrap,.cust .small,.chip{white-space:nowrap}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}

@@ -32,6 +32,8 @@ export interface RefundRecord {
   customerEmail: string;
   customerSsn: string;
   amountCents: number;
+  category: RefundCategory;
+  /** The customer's own short explanation of why they want the refund. */
   reason: string;
   status: RefundStatus;
   /** Email of the customer who submitted the request. Employees never create refunds. */
@@ -40,10 +42,22 @@ export interface RefundRecord {
   decisions: DecisionRecord[];
 }
 
+export const REFUND_CATEGORIES = [
+  'Duplicate charge',
+  'Unauthorized transaction',
+  'Failed transfer',
+  'Subscription cancellation',
+  'Fee dispute',
+  'Billing error',
+  'Service outage',
+] as const;
+export type RefundCategory = (typeof REFUND_CATEGORIES)[number];
+
 export interface NewRefund {
   team: string;
   customerId: string;
   amountCents: number;
+  category: RefundCategory;
   reason: string;
   status: RefundStatus;
   createdBy: string;

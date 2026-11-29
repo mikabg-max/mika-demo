@@ -51,7 +51,8 @@ export async function submitRefund(ds: DataSource, opts: { team?: string; custom
     team: opts.team ?? 'payments-ops',
     customerId: customer.id,
     amountCents: Math.round(opts.dollars * 100),
-    reason: 'Customer request',
+    category: 'Billing error',
+    reason: 'I was billed twice this month.',
     status: 'pending',
     createdBy: opts.createdBy ?? customer.email,
   });
