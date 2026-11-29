@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { IntegrityError, type DataSource } from '../datasource.js';
+import { DECISION_LIMIT_CENTS, MAX_REFUND_CENTS, decisionLimitMessage } from '../policy.js';
 import { REFUND_CATEGORIES } from '../types.js';
 import type {
   AuditEntry,
@@ -120,7 +121,7 @@ export class JsonDataSource implements DataSource {
   createRefund(n: NewRefund): Promise<RefundRecord> {
     return this.write((tx, s) => {
       if (!s.customers.some((c) => c.id === n.customerId)) throw new IntegrityError('unknown customer');
-      if (n.amountCents <= 0 || n.amountCents > 2_500_000) throw new IntegrityError('amount out of range');
+      if (n.amountCents <= 0 || n.amountCents > MAX_REFUND_CENTS) throw new IntegrityError('amount out of range');
       if (!REFUND_CATEGORIES.includes(n.category)) throw new IntegrityError('unknown refund category');
       s.seq.refund += 1;
       const r: StoredRefund = { ...n, createdBy: n.createdBy.toLowerCase(), id: String(s.seq.refund), createdAt: new Date().toISOString() };
@@ -135,8 +136,7 @@ export class JsonDataSource implements DataSource {
       if (!r) throw new IntegrityError('unknown refund');
       if (r.status !== 'pending') throw new IntegrityError(`refund ${r.id} is already ${r.status} and cannot change`);
       if (r.createdBy === d.decidedBy) throw new IntegrityError('self-approval is not allowed');
-      if (d.role === 'agent' && r.amountCents > 50_000) throw new IntegrityError('agents can only decide refunds up to $500');
-      if (d.role === 'compliance' && r.amountCents > 500_000) throw new IntegrityError('compliance can only decide refunds up to $5,000');
+      if (r.amountCents > DECISION_LIMIT_CENTS[d.role]) throw new IntegrityError(decisionLimitMessage(d.role));
       if (s.decisions.some((x) => x.refundId === d.refundId)) throw new IntegrityError('duplicate decision');
       s.decisions.push({ refundId: d.refundId, decidedBy: d.decidedBy, role: d.role, decision: d.decision, comment: d.comment, decidedAt: new Date().toISOString() });
       r.status = d.newStatus;

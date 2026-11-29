@@ -1,3 +1,18 @@
+import { DECISION_LIMIT_CENTS, MAX_REFUND_CENTS, decisionLimitMessage } from '../policy.js';
+import { REFUND_CATEGORIES, type Role } from '../types.js';
+
+const sqlList = (values: readonly string[]) => values.map((v) => `'${v.replaceAll("'", "''")}'`).join(', ');
+
+const decisionLimitGuards = (Object.keys(DECISION_LIMIT_CENTS) as Role[])
+  .filter((role) => Number.isFinite(DECISION_LIMIT_CENTS[role]))
+  .map(
+    (role) => `  IF NEW.role = '${role}' AND EXISTS (SELECT 1 FROM refunds WHERE id = NEW.refund_id AND amount_cents > ${DECISION_LIMIT_CENTS[role]}) THEN
+    RAISE EXCEPTION '${decisionLimitMessage(role)}';
+  END IF;
+`,
+  )
+  .join('');
+
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS platform_meta (
   key text PRIMARY KEY,
@@ -20,8 +35,8 @@ CREATE TABLE IF NOT EXISTS refunds (
   id bigint GENERATED ALWAYS AS IDENTITY (START WITH 1001) PRIMARY KEY,
   team text NOT NULL,
   customer_id text NOT NULL REFERENCES customers(id),
-  amount_cents integer NOT NULL CHECK (amount_cents > 0 AND amount_cents <= 2500000),
-  category text NOT NULL CHECK (category IN ('Duplicate charge', 'Unauthorized transaction', 'Failed transfer', 'Subscription cancellation', 'Fee dispute', 'Billing error', 'Service outage')),
+  amount_cents integer NOT NULL CHECK (amount_cents > 0 AND amount_cents <= ${MAX_REFUND_CENTS}),
+  category text NOT NULL CHECK (category IN (${sqlList(REFUND_CATEGORIES)})),
   reason text NOT NULL,
   status text NOT NULL CHECK (status IN ('pending', 'approved', 'rejected')),
   created_by text NOT NULL CHECK (created_by = lower(created_by)),
@@ -90,13 +105,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM refunds WHERE id = NEW.refund_id AND status <> 'pending') THEN
     RAISE EXCEPTION 'refund is already decided';
   END IF;
-  IF NEW.role = 'agent' AND EXISTS (SELECT 1 FROM refunds WHERE id = NEW.refund_id AND amount_cents > 50000) THEN
-    RAISE EXCEPTION 'agents can only decide refunds up to $500';
-  END IF;
-  IF NEW.role = 'compliance' AND EXISTS (SELECT 1 FROM refunds WHERE id = NEW.refund_id AND amount_cents > 500000) THEN
-    RAISE EXCEPTION 'compliance can only decide refunds up to $5,000';
-  END IF;
-  RETURN NEW;
+${decisionLimitGuards}  RETURN NEW;
 END $$;
 
 DROP TRIGGER IF EXISTS decisions_guard ON decisions;

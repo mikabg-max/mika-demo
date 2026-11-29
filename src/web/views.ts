@@ -1,5 +1,5 @@
 import { CSS_VERSION } from './styles.js';
-import { decidersFor, formatCents, type Actor, type AuditEntry, type RefundDetail, type RefundRow, type RefundStatus, type RefundView } from '../platform/index.js';
+import { ROLE_LABEL, decidersFor, describeDeciders, describeDecisionLimits, formatCents, type Actor, type AuditEntry, type RefundDetail, type RefundRow, type RefundStatus, type RefundView, type Role } from '../platform/index.js';
 import { Html, html } from './html.js';
 
 export interface PageCtx {
@@ -14,7 +14,7 @@ const dateFmt = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyl
 const dayFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
 const when = (iso: string) => dateFmt.format(new Date(iso));
 const day = (iso: string) => dayFmt.format(new Date(iso));
-const roleName = (r: string) => (r === 'manager' ? 'Manager' : r === 'compliance' ? 'Compliance' : r === 'agent' ? 'Agent' : r);
+const roleName = (r: string) => (Object.hasOwn(ROLE_LABEL, r) ? ROLE_LABEL[r as Role] : r);
 
 const ICONS = {
   refund: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
@@ -104,10 +104,7 @@ export function messagePage(ctx: PageCtx, title: string, message: string, kind: 
   );
 }
 
-const whoCanDecide = (amountCents: number) => {
-  const n = decidersFor(amountCents).length;
-  return n === 3 ? 'Any role' : n === 2 ? 'Manager or compliance' : 'Manager';
-};
+const whoCanDecide = (amountCents: number) => describeDeciders(decidersFor(amountCents));
 
 function deciderChip(r: RefundView): Html {
   const dec = r.decisions[0];
@@ -199,7 +196,7 @@ export function detailPage(ctx: PageCtx, d: RefundDetail, flash?: { kind: 'ok' |
                 ${dec.comment ? html`<blockquote>${dec.comment}</blockquote>` : ''}</div></li>`;
             }
             return html`<li><span class="node wait">${icon('clock')}</span><div class="t"><b>Waiting for a decision</b>
-              <span class="muted">Can approve or reject: ${whoCanDecide(r.amountCents).toLowerCase()}. Agents up to $500, compliance up to $5,000, managers any amount.</span></div></li>`;
+              <span class="muted">Can approve or reject: ${whoCanDecide(r.amountCents).toLowerCase()}. ${describeDecisionLimits()}</span></div></li>`;
           })()}</ul>
         </div>
         <div class="card"><div class="card-h"><h2>Decision</h2></div><div class="card-b">
