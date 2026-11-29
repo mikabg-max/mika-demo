@@ -4,6 +4,7 @@ import {
   canDecide,
   canSeeAllTeams,
   canViewRefund,
+  canViewTeamRefunds,
   maskSsn,
   roleLabel,
   rolesFromGroups,
@@ -13,12 +14,12 @@ import type {
   Actor,
   AuditAction,
   AuditEntry,
-  DecisionKind,
   NewAuditEntry,
   RefundRecord,
   RefundView,
   Role,
 } from './types.js';
+import { isDecisionKind } from './types.js';
 
 export { PlatformDenied } from './errors.js';
 export * from './types.js';
@@ -35,6 +36,12 @@ export type SignInResult = { ok: true; actor: Actor } | { ok: false; email: stri
 
 /** A list row, plus whether the signed-in user may approve or reject it right now. */
 export type RefundRow = RefundView & { decidable: boolean };
+
+/** The refunds an actor may see, and the team scope they were drawn from. */
+export interface RefundList {
+  refunds: RefundRow[];
+  scope: string[] | 'all';
+}
 
 export interface RefundDetail {
   refund: RefundView;
@@ -87,20 +94,16 @@ export class Platform {
     });
   }
 
-  async teamsFor(actor: Actor): Promise<string[]> {
-    return this.ds.teamsForEmail(actor.email);
-  }
-
-  async listRefunds(actor: Actor): Promise<RefundRow[]> {
+  async listRefunds(actor: Actor): Promise<RefundList> {
     const teams = await this.ds.teamsForEmail(actor.email);
     const scope = canSeeAllTeams(actor) ? 'all' : teams;
-    if (scope !== 'all' && !actor.roles.some((r) => r === 'agent' || r === 'manager')) {
+    if (scope !== 'all' && !canViewTeamRefunds(actor)) {
       await this.deny(actor, 'view_list', 'refunds', 'not_permitted', 'Your role cannot list refunds.');
     }
     const rows = await this.ds.listRefunds({ teams: scope });
     const visible = rows.filter((r) => canViewRefund(actor, teams, r));
     await this.audit(this.entry(actor, 'view_list', 'refunds', 'success', `${visible.length} refunds; scope=${scope === 'all' ? 'all teams' : scope.join(',') || 'none'}`));
-    return visible.map((r) => ({ ...toView(r), decidable: canDecide(actor, teams, r).allowed }));
+    return { refunds: visible.map((r) => ({ ...toView(r), decidable: canDecide(actor, teams, r).allowed })), scope };
   }
 
   async getRefund(actor: Actor, id: string): Promise<RefundDetail> {
@@ -114,9 +117,9 @@ export class Platform {
     return { refund: toView(refund!), decide: canDecide(actor, teams, refund!) };
   }
 
-  async decide(actor: Actor, id: string, decision: DecisionKind, comment = ''): Promise<RefundView> {
-    if (decision !== 'approve' && decision !== 'reject') {
-      await this.deny(actor, 'approve', `refund:${id}`, 'invalid_input', 'Decision must be approve or reject.');
+  async decide(actor: Actor, id: string, decision: string, comment = ''): Promise<RefundView> {
+    if (!isDecisionKind(decision)) {
+      return this.deny(actor, 'approve', `refund:${id}`, 'invalid_input', 'Decision must be approve or reject.');
     }
     const teams = await this.ds.teamsForEmail(actor.email);
     let denial: { code: Parameters<Platform['deny']>[3]; reason: string } | null = null;

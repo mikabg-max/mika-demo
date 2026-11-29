@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import session from 'express-session';
 import { oauthErrorCode, type IdentityProvider, type OidcChecks } from './auth/oidc.js';
-import { formatCents, Platform, PlatformDenied, type Actor } from './platform/index.js';
+import { formatCents, isRefundStatus, Platform, PlatformDenied, type Actor } from './platform/index.js';
 import { CSS, INTER_FONT_PATH } from './web/styles.js';
 import * as views from './web/views.js';
 
@@ -144,10 +144,10 @@ export function createApp({ platform, idp, config, logger = console }: AppDeps):
 
   app.get('/refunds', requireActor, async (req, res) => {
     const actor = actorOf(req);
-    const [refunds, teams] = [await platform.listRefunds(actor), await platform.teamsFor(actor)];
-    const scope = actor.roles.includes('compliance') ? 'All teams' : teams.length ? `Team ${teams.join(', ')}` : 'You are not on a team';
+    const { refunds, scope: teams } = await platform.listRefunds(actor);
+    const scope = teams === 'all' ? 'All teams' : teams.length ? `Team ${teams.join(', ')}` : 'You are not on a team';
     const status = String(req.query.status ?? 'all');
-    const filter: views.StatusFilter = status === 'pending' || status === 'approved' || status === 'rejected' ? status : 'all';
+    const filter: views.StatusFilter = isRefundStatus(status) ? status : 'all';
     const decided = refunds.find((r) => r.id === String(req.query.id ?? ''));
     const flash = decided && flashFor(req.query, decided.status, ` #${decided.id} (${decided.customerName}, ${formatCents(decided.amountCents)})`);
     res.send(views.listPage(ctx(req), refunds, scope, filter, flash));
@@ -166,10 +166,10 @@ export function createApp({ platform, idp, config, logger = console }: AppDeps):
 
   app.post('/refunds/:id/decision', requireActor, verifyCsrf, async (req, res) => {
     const id = String(req.params.id);
-    const decision = req.body.decision === 'reject' ? 'reject' : req.body.decision === 'approve' ? 'approve' : String(req.body.decision);
-    await platform.decide(actorOf(req), id, decision as 'approve' | 'reject', String(req.body.comment ?? ''));
+    const decision = String(req.body.decision ?? '');
+    await platform.decide(actorOf(req), id, decision, String(req.body.comment ?? ''));
     if (req.body.from === 'list') {
-      const status = ['pending', 'approved', 'rejected'].includes(req.body.status) ? `&status=${req.body.status}` : '';
+      const status = isRefundStatus(req.body.status) ? `&status=${req.body.status}` : '';
       res.redirect(`/refunds?decided=${decision}&id=${encodeURIComponent(id)}${status}`);
       return;
     }

@@ -1,5 +1,5 @@
 import { CSS_VERSION } from './styles.js';
-import { decidersFor, formatCents, type Actor, type AuditEntry, type RefundDetail, type RefundRow, type RefundView } from '../platform/index.js';
+import { decidersFor, formatCents, type Actor, type AuditEntry, type RefundDetail, type RefundRow, type RefundStatus, type RefundView } from '../platform/index.js';
 import { Html, html } from './html.js';
 
 export interface PageCtx {
@@ -8,7 +8,7 @@ export interface PageCtx {
   active?: 'refunds' | 'audit';
 }
 
-export type StatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
+export type StatusFilter = 'all' | RefundStatus;
 
 const dateFmt = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 const dayFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });

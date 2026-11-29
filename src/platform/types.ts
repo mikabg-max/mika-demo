@@ -1,6 +1,11 @@
 export type Role = 'agent' | 'manager' | 'compliance';
-export type RefundStatus = 'pending' | 'approved' | 'rejected';
-export type DecisionKind = 'approve' | 'reject';
+export const REFUND_STATUSES = ['pending', 'approved', 'rejected'] as const;
+export type RefundStatus = (typeof REFUND_STATUSES)[number];
+export const isRefundStatus = (x: unknown): x is RefundStatus => (REFUND_STATUSES as readonly unknown[]).includes(x);
+
+export const DECISION_KINDS = ['approve', 'reject'] as const;
+export type DecisionKind = (typeof DECISION_KINDS)[number];
+export const isDecisionKind = (x: unknown): x is DecisionKind => (DECISION_KINDS as readonly unknown[]).includes(x);
 
 export interface Actor {
   email: string;
