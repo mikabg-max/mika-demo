@@ -1,5 +1,5 @@
 import type { DataSource } from './datasource.js';
-import { PlatformDenied } from './errors.js';
+import { PlatformDenied, type DenialCode } from './errors.js';
 import {
   canDecide,
   canSeeAllTeams,
@@ -40,6 +40,8 @@ export interface RefundDetail {
   refund: RefundView;
   decide: Check<{ role: Role }>;
 }
+
+type DecisionResult = { ok: true; refund: RefundRecord } | { ok: false; code: DenialCode; reason: string };
 
 function toView(r: RefundRecord): RefundView {
   const { customerSsn, ...rest } = r;
@@ -106,41 +108,33 @@ export class Platform {
   async getRefund(actor: Actor, id: string): Promise<RefundDetail> {
     const teams = await this.ds.teamsForEmail(actor.email);
     const refund = await this.ds.getRefund(id);
-    if (!refund) await this.deny(actor, 'view_refund', `refund:${id}`, 'not_found', 'Refund not found.');
-    if (!canViewRefund(actor, teams, refund!)) {
-      await this.deny(actor, 'view_refund', `refund:${id}`, 'no_access', "You don't have access to this refund.");
+    if (!refund) return this.deny(actor, 'view_refund', `refund:${id}`, 'not_found', 'Refund not found.');
+    if (!canViewRefund(actor, teams, refund)) {
+      return this.deny(actor, 'view_refund', `refund:${id}`, 'no_access', "You don't have access to this refund.");
     }
     await this.audit(this.entry(actor, 'view_refund', `refund:${id}`, 'success'));
-    return { refund: toView(refund!), decide: canDecide(actor, teams, refund!) };
+    return { refund: toView(refund), decide: canDecide(actor, teams, refund) };
   }
 
   async decide(actor: Actor, id: string, decision: DecisionKind, comment = ''): Promise<RefundView> {
     if (decision !== 'approve' && decision !== 'reject') {
-      await this.deny(actor, 'approve', `refund:${id}`, 'invalid_input', 'Decision must be approve or reject.');
+      return this.deny(actor, 'approve', `refund:${id}`, 'invalid_input', 'Decision must be approve or reject.');
     }
     const teams = await this.ds.teamsForEmail(actor.email);
-    let denial: { code: Parameters<Platform['deny']>[3]; reason: string } | null = null;
-    const result = await this.ds.transaction(async (tx) => {
+    const result = await this.ds.transaction(async (tx): Promise<DecisionResult> => {
       const refund = await tx.getRefund(id, { forUpdate: true });
-      if (!refund) {
-        denial = { code: 'not_found', reason: 'Refund not found.' };
-        return null;
-      }
+      if (!refund) return { ok: false, code: 'not_found', reason: 'Refund not found.' };
       const check = canDecide(actor, teams, refund);
-      if (!check.allowed) {
-        denial = { code: check.code, reason: check.reason };
-        return null;
-      }
+      if (!check.allowed) return { ok: false, code: check.code, reason: check.reason };
       const newStatus = decision === 'reject' ? 'rejected' : 'approved';
       const updated = await tx.recordDecision({ refundId: id, decidedBy: actor.email, role: check.role, decision, comment: comment.trim().slice(0, 500), newStatus });
       await tx.appendAudit(this.entry(actor, decision, `refund:${id}`, 'success', `as ${check.role}; status=${newStatus}`));
-      return updated;
+      return { ok: true, refund: updated };
     });
-    if (!result) {
-      const d = denial as unknown as { code: Parameters<Platform['deny']>[3]; reason: string };
-      await this.deny(actor, d.code === 'self_approval' ? 'self_approval_attempt' : decision, `refund:${id}`, d.code, d.reason);
+    if (!result.ok) {
+      return this.deny(actor, result.code === 'self_approval' ? 'self_approval_attempt' : decision, `refund:${id}`, result.code, result.reason);
     }
-    return toView(result!);
+    return toView(result.refund);
   }
 
   async listAudit(actor: Actor): Promise<AuditEntry[]> {

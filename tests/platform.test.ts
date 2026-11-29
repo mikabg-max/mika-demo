@@ -63,6 +63,13 @@ describe.each(ADAPTERS)('platform rules (%s adapter)', (kind) => {
       expect((await platform.listRefunds(compliance)).map((r) => r.id).sort()).toEqual([mine.id, theirs.id].sort());
     });
 
+    it('opening or deciding a missing refund is denied as not found, and audited', async () => {
+      expect((await denied(platform.getRefund(manager, '999999'))).code).toBe('not_found');
+      expect(await lastAudit(ds)).toMatchObject({ actorEmail: manager.email, action: 'view_refund', target: 'refund:999999', result: 'denied' });
+      expect((await denied(platform.decide(manager, '999999', 'reject'))).code).toBe('not_found');
+      expect(await lastAudit(ds)).toMatchObject({ actorEmail: manager.email, action: 'reject', target: 'refund:999999', result: 'denied' });
+    });
+
     it("a manager can't approve another team's refund", async () => {
       const r = await submitRefund(ds, { team: 'card-disputes', customer: OTHER_CUSTOMER, dollars: 900 });
       expect((await denied(platform.decide(manager, r.id, 'approve'))).code).toBe('no_access');
