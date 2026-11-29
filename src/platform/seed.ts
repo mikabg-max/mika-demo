@@ -1,5 +1,4 @@
 import type { DataSource } from './datasource.js';
-import { requiredApprovalsFor } from './policy.js';
 import type { CustomerRecord } from './types.js';
 
 export const SEED_TEAM = 'payments-ops';
@@ -48,17 +47,9 @@ export async function seedDemoData(ds: DataSource, users: SeedUsers): Promise<{ 
     await tx.addTeamMembership(agent, SEED_TEAM);
     await tx.addTeamMembership(manager, SEED_TEAM);
     for (const [customerId, amountCents, reason] of SEED_REFUNDS) {
-      const requiredApprovals = requiredApprovalsFor(amountCents);
-      const r = await tx.createRefund({
-        team: SEED_TEAM,
-        customerId,
-        amountCents,
-        reason,
-        status: requiredApprovals.length ? 'pending' : 'approved',
-        requiredApprovals,
-        createdBy: agent,
-      });
-      await tx.appendAudit({ actorEmail: 'system:seed', actorRole: 'system', action: 'seed', target: `refund:${r.id}`, result: 'success', reason: `seeded on behalf of ${agent}` });
+      const customer = SEED_CUSTOMERS.find((c) => c.id === customerId)!;
+      const r = await tx.createRefund({ team: SEED_TEAM, customerId, amountCents, reason, status: 'pending', createdBy: customer.email });
+      await tx.appendAudit({ actorEmail: 'system:seed', actorRole: 'system', action: 'seed', target: `refund:${r.id}`, result: 'success', reason: `customer request from ${customer.email}` });
     }
     await tx.markSeeded();
     return { created: SEED_REFUNDS.length };

@@ -1,5 +1,4 @@
 export type Role = 'agent' | 'manager' | 'compliance';
-export type ApprovalRole = 'manager' | 'compliance';
 export type RefundStatus = 'pending' | 'approved' | 'rejected';
 export type DecisionKind = 'approve' | 'reject';
 
@@ -19,7 +18,7 @@ export interface CustomerRecord {
 export interface DecisionRecord {
   refundId: string;
   decidedBy: string;
-  role: ApprovalRole;
+  role: Role;
   decision: DecisionKind;
   comment: string;
   decidedAt: string;
@@ -35,7 +34,7 @@ export interface RefundRecord {
   amountCents: number;
   reason: string;
   status: RefundStatus;
-  requiredApprovals: ApprovalRole[];
+  /** Email of the customer who submitted the request. Employees never create refunds. */
   createdBy: string;
   createdAt: string;
   decisions: DecisionRecord[];
@@ -47,17 +46,16 @@ export interface NewRefund {
   amountCents: number;
   reason: string;
   status: RefundStatus;
-  requiredApprovals: ApprovalRole[];
   createdBy: string;
 }
 
 export interface NewDecision {
   refundId: string;
   decidedBy: string;
-  role: ApprovalRole;
+  role: Role;
   decision: DecisionKind;
   comment: string;
-  newStatus: RefundStatus;
+  newStatus: Exclude<RefundStatus, 'pending'>;
 }
 
 export type AuditAction =
@@ -66,7 +64,6 @@ export type AuditAction =
   | 'access_denied'
   | 'view_list'
   | 'view_refund'
-  | 'create_refund'
   | 'approve'
   | 'reject'
   | 'self_approval_attempt'

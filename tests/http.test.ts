@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import type { IdentityProvider } from '../src/auth/oidc.js';
 import type { DataSource } from '../src/platform/datasource.js';
-import { ADAPTERS, CUSTOMER, lastAudit, manager, setupWorld } from './helpers.js';
+import { ADAPTERS, agent, CUSTOMER, lastAudit, manager, setupWorld, submitRefund } from './helpers.js';
 
 /** Stands in for Okta's token endpoint so routes can be exercised; the claims mirror a real Okta ID token. */
 function fakeIdp(claims: () => Record<string, unknown>): IdentityProvider {
@@ -57,27 +57,45 @@ describe.each(ADAPTERS)('http (%s adapter)', (kind) => {
     await request(app).get('/audit').expect(302);
   });
 
-  it('shows masked SSNs, hides Approve on your own request, and explains why', async () => {
-    const { agentReq, res } = await signIn({ email: manager.email, groups: ['refunds-manager'] });
+  it('shows masked SSNs and only offers Approve/Reject when the role may decide', async () => {
+    const big = await submitRefund(ds, { dollars: 700 });
+    const small = await submitRefund(ds, { dollars: 300 });
+    const { agentReq, res } = await signIn({ email: agent.email, groups: ['refunds-agent'] });
     expect(res.status).toBe(302);
-    const form = await agentReq.get('/refunds/new').expect(200);
-    const csrf = /name="_csrf" value="([a-f0-9]+)"/.exec(form.text)![1]!;
-    const created = await agentReq.post('/refunds').type('form').send({ _csrf: csrf, customerId: CUSTOMER.id, amount: '700', reason: 'Goodwill credit' }).expect(302);
 
-    const page = await agentReq.get(created.headers.location!).expect(200);
-    expect(page.text).toContain('***-**-4321');
-    expect(page.text).not.toContain(CUSTOMER.ssn);
-    expect(page.text).not.toContain('value="approve"');
-    expect(page.text).toContain('Self-approval isn&#39;t allowed');
+    const bigPage = await agentReq.get(`/refunds/${big.id}`).expect(200);
+    expect(bigPage.text).toContain('***-**-4321');
+    expect(bigPage.text).not.toContain(CUSTOMER.ssn);
+    expect(bigPage.text).not.toContain('value="approve"');
+    expect(bigPage.text).toContain('only be approved or rejected by a manager');
+
+    const smallPage = await agentReq.get(`/refunds/${small.id}`).expect(200);
+    expect(smallPage.text).toContain('value="approve"');
+    expect(smallPage.text).toContain('value="reject"');
+    const csrf = /name="_csrf" value="([a-f0-9]+)"/.exec(smallPage.text)![1]!;
+    await agentReq.post(`/refunds/${small.id}/decision`).type('form').send({ _csrf: csrf, decision: 'approve' }).expect(302);
+    expect((await ds.getRefund(small.id))!.status).toBe('approved');
 
     const list = await agentReq.get('/refunds').expect(200);
     expect(list.text).not.toContain(CUSTOMER.ssn);
+    expect(list.text).not.toContain('New request');
+  });
+
+  it('employees have no way to create a refund', async () => {
+    const { agentReq } = await signIn({ email: manager.email, groups: ['refunds-manager'] });
+    await agentReq.get('/refunds/new').expect(404);
+    const page = await agentReq.get('/refunds').expect(200);
+    const csrf = /name="_csrf" value="([a-f0-9]+)"/.exec(page.text)![1]!;
+    await agentReq.post('/refunds').type('form').send({ _csrf: csrf, customerId: CUSTOMER.id, amount: '10', reason: 'Nope' }).expect(404);
+    expect(await ds.listRefunds({ teams: 'all' })).toHaveLength(0);
   });
 
   it('rejects form posts without a valid CSRF token', async () => {
+    const r = await submitRefund(ds, { dollars: 900 });
     const { agentReq } = await signIn({ email: manager.email, groups: ['refunds-manager'] });
-    await agentReq.post('/refunds').type('form').send({ customerId: CUSTOMER.id, amount: '10', reason: 'No token' }).expect(403);
+    await agentReq.post(`/refunds/${r.id}/decision`).type('form').send({ decision: 'approve' }).expect(403);
     expect(await lastAudit(ds)).toMatchObject({ action: 'access_denied', result: 'denied' });
+    expect((await ds.getRefund(r.id))!.status).toBe('pending');
   });
 
   it('non-compliance users get a refusal on the audit page, and it is audited', async () => {

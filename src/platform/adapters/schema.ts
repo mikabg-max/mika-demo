@@ -23,7 +23,6 @@ CREATE TABLE IF NOT EXISTS refunds (
   amount_cents integer NOT NULL CHECK (amount_cents > 0 AND amount_cents <= 2500000),
   reason text NOT NULL,
   status text NOT NULL CHECK (status IN ('pending', 'approved', 'rejected')),
-  required_approvals text[] NOT NULL,
   created_by text NOT NULL CHECK (created_by = lower(created_by)),
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -32,12 +31,11 @@ CREATE TABLE IF NOT EXISTS decisions (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   refund_id bigint NOT NULL REFERENCES refunds(id),
   decided_by text NOT NULL,
-  role text NOT NULL CHECK (role IN ('manager', 'compliance')),
+  role text NOT NULL CHECK (role IN ('agent', 'manager', 'compliance')),
   decision text NOT NULL CHECK (decision IN ('approve', 'reject')),
   comment text NOT NULL DEFAULT '',
   decided_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (refund_id, role),
-  UNIQUE (refund_id, decided_by)
+  UNIQUE (refund_id)
 );
 
 CREATE TABLE IF NOT EXISTS audit_log (
@@ -72,8 +70,7 @@ BEGIN
     RAISE EXCEPTION 'refund % is already % and cannot change', OLD.id, OLD.status;
   END IF;
   IF NEW.amount_cents <> OLD.amount_cents OR NEW.created_by <> OLD.created_by
-     OR NEW.team <> OLD.team OR NEW.customer_id <> OLD.customer_id
-     OR NEW.required_approvals <> OLD.required_approvals THEN
+     OR NEW.team <> OLD.team OR NEW.customer_id <> OLD.customer_id THEN
     RAISE EXCEPTION 'only the status of a refund can change';
   END IF;
   RETURN NEW;
@@ -90,6 +87,9 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM refunds WHERE id = NEW.refund_id AND status <> 'pending') THEN
     RAISE EXCEPTION 'refund is already decided';
+  END IF;
+  IF NEW.role <> 'manager' AND EXISTS (SELECT 1 FROM refunds WHERE id = NEW.refund_id AND amount_cents > 50000) THEN
+    RAISE EXCEPTION 'refunds over $500 need a manager';
   END IF;
   RETURN NEW;
 END $$;

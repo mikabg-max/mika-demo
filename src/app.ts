@@ -144,44 +144,16 @@ export function createApp({ platform, idp, config, logger = console }: AppDeps):
 
   app.get('/refunds', requireActor, async (req, res) => {
     const actor = actorOf(req);
-    const [refunds, teams, create] = [await platform.listRefunds(actor), await platform.teamsFor(actor), await platform.createCheck(actor)];
+    const [refunds, teams] = [await platform.listRefunds(actor), await platform.teamsFor(actor)];
     const scope = actor.roles.includes('compliance') ? 'All teams' : teams.length ? `Team ${teams.join(', ')}` : 'You are not on a team';
     const status = String(req.query.status ?? 'all');
     const filter: views.StatusFilter = status === 'pending' || status === 'approved' || status === 'rejected' ? status : 'all';
-    res.send(views.listPage(ctx(req), refunds, scope, create.allowed, filter));
-  });
-
-  app.get('/refunds/new', requireActor, async (req, res) => {
-    const actor = actorOf(req);
-    const check = await platform.createCheck(actor);
-    if (!check.allowed) {
-      await platform.recordAccessDenied(actor, 'GET /refunds/new', check.reason);
-      res.status(403).send(views.messagePage(ctx(req), "Can't create refunds", check.reason));
-      return;
-    }
-    res.send(views.newRefundPage(ctx(req), await platform.listCustomersForCreate(actor), check.team));
-  });
-
-  app.post('/refunds', requireActor, verifyCsrf, async (req, res) => {
-    const actor = actorOf(req);
-    const input = { amount: req.body.amount, customerId: req.body.customerId, reason: req.body.reason };
-    try {
-      const r = await platform.createRefund(actor, input);
-      res.redirect(`/refunds/${r.id}?created=1`);
-    } catch (err) {
-      if (err instanceof PlatformDenied && err.code === 'invalid_input') {
-        const check = await platform.createCheck(actor);
-        res.status(400).send(views.newRefundPage(ctx(req), await platform.listCustomersForCreate(actor), check.allowed ? check.team : '', err.message, input));
-        return;
-      }
-      throw err;
-    }
+    res.send(views.listPage(ctx(req), refunds, scope, filter));
   });
 
   const flashFor = (q: Request['query'], status: string): { kind: 'ok' | 'warn' | 'err'; text: string } | undefined => {
-    if (q.created) return status === 'approved' ? { kind: 'ok', text: 'Request created and approved automatically ($500 or less).' } : { kind: 'warn', text: 'Request created. It now needs sign-off before it is approved.' };
-    if (q.decided === 'approve') return { kind: 'ok', text: status === 'approved' ? 'Approved. The refund is now fully approved.' : 'Your approval is recorded. It still needs another sign-off.' };
-    if (q.decided === 'reject') return { kind: 'err', text: 'Rejected. This refund is closed.' };
+    if (q.decided === 'approve' && status === 'approved') return { kind: 'ok', text: 'Approved. The refund will be paid to the customer.' };
+    if (q.decided === 'reject' && status === 'rejected') return { kind: 'err', text: 'Rejected. This refund is closed.' };
     return undefined;
   };
 

@@ -1,33 +1,29 @@
 import type { DataSource } from './datasource.js';
 import { PlatformDenied } from './errors.js';
 import {
-  canCreateRefund,
   canDecide,
   canRevealSsn,
   canSeeAllTeams,
   canViewRefund,
-  MAX_REFUND_CENTS,
   maskSsn,
-  parseAmountToCents,
-  requiredApprovalsFor,
   roleLabel,
   rolesFromGroups,
   type Check,
 } from './policy.js';
 import type {
   Actor,
-  ApprovalRole,
   AuditAction,
   AuditEntry,
   DecisionKind,
   NewAuditEntry,
   RefundRecord,
   RefundView,
+  Role,
 } from './types.js';
 
 export { PlatformDenied } from './errors.js';
 export * from './types.js';
-export { formatCents, pendingApprovals } from './policy.js';
+export { ANY_ROLE_MAX_CENTS, decidersFor, formatCents } from './policy.js';
 
 export interface IdentityClaims {
   email?: unknown;
@@ -40,7 +36,7 @@ export type SignInResult = { ok: true; actor: Actor } | { ok: false; email: stri
 
 export interface RefundDetail {
   refund: RefundView;
-  decide: Check<{ role: ApprovalRole }>;
+  decide: Check<{ role: Role }>;
   canRevealSsn: boolean;
 }
 
@@ -117,49 +113,6 @@ export class Platform {
     return { refund: toView(refund!), decide: canDecide(actor, teams, refund!), canRevealSsn: canRevealSsn(actor).allowed };
   }
 
-  async listCustomersForCreate(actor: Actor): Promise<{ id: string; name: string; email: string }[]> {
-    const check = canCreateRefund(actor, await this.ds.teamsForEmail(actor.email));
-    if (!check.allowed) return [];
-    return (await this.ds.listCustomers()).map(({ id, name, email }) => ({ id, name, email }));
-  }
-
-  async createCheck(actor: Actor): Promise<Check<{ team: string }>> {
-    return canCreateRefund(actor, await this.ds.teamsForEmail(actor.email));
-  }
-
-  async createRefund(actor: Actor, input: { amount: unknown; customerId: unknown; reason: unknown }): Promise<RefundView> {
-    const check = canCreateRefund(actor, await this.ds.teamsForEmail(actor.email));
-    if (!check.allowed) await this.deny(actor, 'create_refund', 'refunds', check.code, check.reason);
-    const team = (check as { team: string }).team;
-
-    const amountCents = parseAmountToCents(input.amount);
-    if (amountCents === null || amountCents <= 0) {
-      await this.deny(actor, 'create_refund', 'refunds', 'invalid_input', 'Enter a positive amount, like 250 or 250.00.');
-    }
-    if (amountCents! > MAX_REFUND_CENTS) {
-      await this.deny(actor, 'create_refund', 'refunds', 'invalid_input', `Refunds over $${MAX_REFUND_CENTS / 100} can't be created in this tool.`);
-    }
-    const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
-    if (reason.length < 3 || reason.length > 500) {
-      await this.deny(actor, 'create_refund', 'refunds', 'invalid_input', 'Give a reason between 3 and 500 characters.');
-    }
-    const customerId = typeof input.customerId === 'string' ? input.customerId : '';
-    if (!customerId || !(await this.ds.getCustomer(customerId))) {
-      await this.deny(actor, 'create_refund', 'refunds', 'invalid_input', 'Choose an existing customer.');
-    }
-
-    const requiredApprovals = requiredApprovalsFor(amountCents!);
-    const status = requiredApprovals.length === 0 ? 'approved' : 'pending';
-    const created = await this.ds.transaction(async (tx) => {
-      const r = await tx.createRefund({ team, customerId, amountCents: amountCents!, reason, status, requiredApprovals, createdBy: actor.email });
-      await tx.appendAudit(
-        this.entry(actor, 'create_refund', `refund:${r.id}`, 'success', `amount_cents=${amountCents}; ${status === 'approved' ? 'auto-approved (<= $500)' : `needs ${requiredApprovals.join('+')}`}`),
-      );
-      return r;
-    });
-    return toView(created);
-  }
-
   async decide(actor: Actor, id: string, decision: DecisionKind, comment = ''): Promise<RefundView> {
     if (decision !== 'approve' && decision !== 'reject') {
       await this.deny(actor, 'approve', `refund:${id}`, 'invalid_input', 'Decision must be approve or reject.');
@@ -177,14 +130,9 @@ export class Platform {
         denial = { code: check.code, reason: check.reason };
         return null;
       }
-      const approvalsLeft = refund.requiredApprovals.filter(
-        (r) => r !== check.role && !refund.decisions.some((d) => d.role === r && d.decision === 'approve'),
-      );
-      const newStatus = decision === 'reject' ? 'rejected' : approvalsLeft.length === 0 ? 'approved' : 'pending';
+      const newStatus = decision === 'reject' ? 'rejected' : 'approved';
       const updated = await tx.recordDecision({ refundId: id, decidedBy: actor.email, role: check.role, decision, comment: comment.trim().slice(0, 500), newStatus });
-      await tx.appendAudit(
-        this.entry(actor, decision, `refund:${id}`, 'success', `as ${check.role}; status=${newStatus}${approvalsLeft.length && decision === 'approve' ? `; still needs ${approvalsLeft.join('+')}` : ''}`),
-      );
+      await tx.appendAudit(this.entry(actor, decision, `refund:${id}`, 'success', `as ${check.role}; status=${newStatus}`));
       return updated;
     });
     if (!result) {

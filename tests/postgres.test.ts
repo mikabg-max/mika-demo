@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PostgresDataSource } from '../src/platform/adapters/postgres.js';
-import { Platform } from '../src/platform/index.js';
-import { agent, CUSTOMER, manager, setupWorld } from './helpers.js';
+import { agent, CUSTOMER, manager, setupWorld, submitRefund } from './helpers.js';
 
 describe('postgres integrity guards', () => {
   let ds: PostgresDataSource;
@@ -11,7 +10,7 @@ describe('postgres integrity guards', () => {
     const world = await setupWorld('postgres');
     ds = world.ds as PostgresDataSource;
     await world.platform.signIn({ email: 'someone@example.com', groups: [] });
-    const r = await new Platform(ds).createRefund(agent, { amount: '800', customerId: CUSTOMER.id, reason: 'Guard test' });
+    const r = await submitRefund(ds, { dollars: 800 });
     refundId = r.id;
   });
   afterAll(async () => {
@@ -30,10 +29,13 @@ describe('postgres integrity guards', () => {
     await expect(ds.rawQuery(`TRUNCATE audit_log`)).rejects.toThrow(/append-only/);
   });
 
-  it('rejects self-approval and changes to decided refunds at the database level', async () => {
+  it('rejects self-approval, non-manager decisions over $500 and changes to decided refunds at the database level', async () => {
     await expect(
-      ds.rawQuery(`INSERT INTO decisions (refund_id, decided_by, role, decision) VALUES ($1, $2, 'manager', 'approve')`, [refundId, agent.email]),
+      ds.rawQuery(`INSERT INTO decisions (refund_id, decided_by, role, decision) VALUES ($1, $2, 'manager', 'approve')`, [refundId, CUSTOMER.email]),
     ).rejects.toThrow(/self-approval/);
+    await expect(
+      ds.rawQuery(`INSERT INTO decisions (refund_id, decided_by, role, decision) VALUES ($1, $2, 'agent', 'approve')`, [refundId, agent.email]),
+    ).rejects.toThrow(/need a manager/);
     await ds.rawQuery(`INSERT INTO decisions (refund_id, decided_by, role, decision) VALUES ($1, $2, 'manager', 'approve')`, [refundId, manager.email]);
     await ds.rawQuery(`UPDATE refunds SET status = 'approved' WHERE id = $1`, [refundId]);
     await expect(ds.rawQuery(`UPDATE refunds SET status = 'rejected' WHERE id = $1`, [refundId])).rejects.toThrow(/already approved/);

@@ -8,5 +8,6 @@
 6. **CI and branch protection.** Add a GitHub Actions workflow (Postgres service, `npm ci`, typecheck, `npm test`, build) on every push, then require that check and a PR review on `main`, and disallow direct pushes, so "main changes only through a passing CI run" is enforced by GitHub rather than by convention.
 7. **Deploy pipeline.** Build once, deploy the same artifact to a dev environment, run smoke tests (including the Okta checks below), then promote to prod. Migrations as a separate, reviewed step rather than `CREATE TABLE IF NOT EXISTS` at boot.
 8. **Okta hardening.** Validate the `amr`/`acr` claims to require MFA, use Okta's SCIM or event hooks to end sessions immediately when someone is removed from a group, and use `private_key_jwt` instead of a client secret.
-9. **Approver UX and rules.** Separate approval queue per role, delegation for out-of-office managers, configurable thresholds (as reviewed config, not code), and reason codes.
-10. **Operational controls.** Rate limiting, structured JSON logs with request IDs, alerting on bursts of denials, and a retention policy for audit data.
+9. **Customer intake.** Refunds come from customers, but there's no customer-facing form or API yet (requests are seeded). Add an authenticated customer portal or support-system webhook that calls a platform `submitRefund` with input validation, rate limits and its own audit rows.
+10. **Approver UX and rules.** Separate approval queue per role, delegation for out-of-office managers, configurable thresholds (as reviewed config, not code), and reason codes.
+11. **Operational controls.** Rate limiting, structured JSON logs with request IDs, alerting on bursts of denials, and a retention policy for audit data.

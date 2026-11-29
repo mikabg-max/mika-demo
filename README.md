@@ -53,8 +53,9 @@ Okta app settings this expects: sign-in redirect `http://localhost:3000/auth/cal
 | Deny by default: no `refunds-` group → 403, audited | `Platform.signIn`, `requireActor` |
 | Agents/managers see only their team; compliance sees all | `policy.canViewRefund` |
 | SSN masked (`***-**-1234`) for everyone; compliance can reveal with a reason | `toView`, `Platform.revealSsn` |
-| ≤ $500 auto-approved; > $500 manager; > $5,000 manager + compliance | `policy.requiredApprovalsFor` |
-| No self-approval; one sign-off per person; decided refunds are final | `policy.canDecide` (+ DB triggers) |
+| Refunds are submitted by customers; employees can't create them | no create route (tested in `tests/http.test.ts`) |
+| ≤ $500: any agent, manager or compliance can approve/reject; > $500: managers only | `policy.decidersFor` / `policy.canDecide` (+ DB trigger) |
+| One decision per refund; no self-approval; decided refunds are final | `policy.canDecide` (+ DB triggers) |
 | Every action and refusal is audited, in the same transaction as the change | `Platform` + `DataSource.transaction` |
 | Audit is append-only | no update/delete code paths + Postgres trigger on UPDATE/DELETE/TRUNCATE |
 | Prod refuses JSON, seed data, http, weak session secret | `unsafeSettings`, `startPlatform` |
@@ -64,9 +65,11 @@ Okta app settings this expects: sign-in redirect `http://localhost:3000/auth/cal
 
 Okta users (from the `refunds-*` groups): agent `marcus.lee@example.com`, manager `alison.scott@example.com`, compliance `sam.smith@example.com`. Use a private window per user, or sign out between steps.
 
-1. **Agent.** Sign in as the agent. You see only `payments-ops` refunds, SSNs masked. Click **New request**: create a **$300** refund (approved instantly) and a **$6,000** refund (pending manager + compliance).
-2. **Manager.** Sign in as the manager. Open the $6,000 refund and **Approve**: it stays pending, waiting on compliance. Create a **$700** refund and open it: there's no Approve button, and the Decision card says self-approval isn't allowed.
-3. **Compliance.** Sign in as compliance. You see every team's refunds. Open the $6,000 refund and **Approve** (final approval → approved). On any refund, enter a reason under **Reveal SSN** to see the full SSN. Open **Audit log**: every sign-in, view, create, approval, reveal and refusal above is listed with who, role, action, target, result and reason.
+The seed loads 12 pending customer requests (from $49.99 to $12,000) into `payments-ops`.
+
+1. **Agent.** Sign in as the agent. You see only `payments-ops` refunds, SSNs masked, and no way to create a refund. Open a refund **$500 or less** and **Approve** it. Open one **over $500**: there are no buttons, and the card says only a manager can decide it.
+2. **Manager.** Sign in as the manager. Open the **$12,000** refund and **Approve** it, then **Reject** another over $500 with a comment. Managers can decide any amount.
+3. **Compliance.** Sign in as compliance. You see every team's refunds. **Reject** a refund of $500 or less; over $500 you get the manager-only message. On any refund, enter a reason under **Reveal SSN** to see the full SSN. Open **Audit log**: every sign-in, view, decision, reveal and refusal above is listed with who, role, action, target, result and reason.
 4. **No-group user.** Sign in as an Okta user who isn't in any `refunds-` group: you get the **No access** page, and a `sign_in / denied` row appears in the audit log. If there's no such user, run `npx vitest run -t "no refunds- group"` to show the passing test.
 
 ## Docs

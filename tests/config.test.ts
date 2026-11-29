@@ -50,6 +50,7 @@ describe('safe change', () => {
       expect(Number(c.ssn.slice(0, 3))).toBeGreaterThanOrEqual(900);
     }
     const refunds = await ds.listRefunds({ teams: 'all' });
-    expect(refunds.every((r) => r.createdBy === 'a@example.com' && r.team === 'payments-ops' && r.decisions.length === 0)).toBe(true);
+    expect(refunds.every((r) => r.createdBy === r.customerEmail && r.status === 'pending' && r.team === 'payments-ops' && r.decisions.length === 0)).toBe(true);
+    expect(await ds.teamsForEmail('a@example.com')).toEqual(['payments-ops']);
   });
 });

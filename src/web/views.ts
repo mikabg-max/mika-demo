@@ -1,10 +1,10 @@
-import { formatCents, pendingApprovals, type Actor, type AuditEntry, type RefundDetail, type RefundView } from '../platform/index.js';
+import { ANY_ROLE_MAX_CENTS, formatCents, type Actor, type AuditEntry, type RefundDetail, type RefundView } from '../platform/index.js';
 import { Html, html } from './html.js';
 
 export interface PageCtx {
   actor?: Actor;
   csrf?: string;
-  active?: 'refunds' | 'new' | 'audit';
+  active?: 'refunds' | 'audit';
 }
 
 export type StatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
@@ -50,7 +50,6 @@ export function layout(title: string, ctx: PageCtx, body: Html, bodyClass = ''):
         <a class="brand" href="/refunds"><span class="mark">${icon('refund')}</span>Refunds</a>
         <div class="nav-links">
           <a href="/refunds" class="${ctx.active === 'refunds' ? 'on' : ''}">Requests</a>
-          ${a.roles.includes('agent') || a.roles.includes('manager') ? html`<a href="/refunds/new" class="${ctx.active === 'new' ? 'on' : ''}">New request</a>` : ''}
           ${a.roles.includes('compliance') ? html`<a href="/audit" class="${ctx.active === 'audit' ? 'on' : ''}">Audit log</a>` : ''}
         </div>
         <div class="who">
@@ -105,17 +104,15 @@ export function messagePage(ctx: PageCtx, title: string, message: string, kind: 
   );
 }
 
-function approvalChips(r: RefundView): Html {
-  if (r.requiredApprovals.length === 0) return html`<span class="chip done">${icon('check')}Auto</span>`;
-  const waiting = new Set(pendingApprovals(r));
-  return html`<span class="chips">${r.requiredApprovals.map((role) => {
-    const dec = r.decisions.find((d) => d.role === role);
-    const cls = dec?.decision === 'reject' ? 'no' : dec ? 'done' : '';
-    return html`<span class="chip ${cls}">${dec?.decision === 'reject' ? icon('x') : dec ? icon('check') : waiting.has(role) && r.status === 'pending' ? icon('clock') : ''}${roleName(role)}</span>`;
-  })}</span>`;
+const managerOnly = (r: Pick<RefundView, 'amountCents'>) => r.amountCents > ANY_ROLE_MAX_CENTS;
+
+function deciderChip(r: RefundView): Html {
+  const dec = r.decisions[0];
+  if (dec) return html`<span class="chip ${dec.decision === 'approve' ? 'done' : 'no'}">${icon(dec.decision === 'approve' ? 'check' : 'x')}${roleName(dec.role)}</span>`;
+  return managerOnly(r) ? html`<span class="chip">${icon('person')}Manager</span>` : html`<span class="chip">${icon('people')}Any role</span>`;
 }
 
-export function listPage(ctx: PageCtx, refunds: RefundView[], scope: string, canCreate: boolean, filter: StatusFilter = 'all'): string {
+export function listPage(ctx: PageCtx, refunds: RefundView[], scope: string, filter: StatusFilter = 'all'): string {
   const count = (s: string) => refunds.filter((r) => r.status === s).length;
   const approvedTotal = refunds.filter((r) => r.status === 'approved').reduce((a, r) => a + r.amountCents, 0);
   const shown = filter === 'all' ? refunds : refunds.filter((r) => r.status === filter);
@@ -125,7 +122,6 @@ export function listPage(ctx: PageCtx, refunds: RefundView[], scope: string, can
     { ...ctx, active: 'refunds' },
     html`<div class="head">
         <div><p class="eyebrow">${icon('people')}${scope}</p><h1>Refund requests</h1></div>
-        ${canCreate ? html`<a class="btn" href="/refunds/new">${icon('plus')}New request</a>` : ''}
       </div>
       <div class="stats">
         <div class="stat"><div class="k"><span class="dot pending"></span>Awaiting approval</div><div class="v">${count('pending')}</div></div>
@@ -139,15 +135,15 @@ export function listPage(ctx: PageCtx, refunds: RefundView[], scope: string, can
         ${
           shown.length === 0
             ? html`<div class="empty">No refunds to show.</div>`
-            : html`<table><thead><tr><th>Customer</th><th>SSN</th><th class="num">Amount</th><th>Status</th><th>Sign-offs</th><th>Requested</th><th></th></tr></thead><tbody>
+            : html`<table><thead><tr><th>Customer</th><th>SSN</th><th class="num">Amount</th><th>Status</th><th>Decided by</th><th>Submitted</th><th></th></tr></thead><tbody>
           ${shown.map(
             (r) => html`<tr>
               <td><a class="rowlink cust" href="/refunds/${r.id}">${avatar(r.customerName, 'sm')}<span><b>${r.customerName}</b><span class="muted small">#${r.id} · ${r.team}</span></span></a></td>
               <td class="mono muted">${r.customerSsnMasked}</td>
               <td class="num">${formatCents(r.amountCents)}</td>
               <td>${statusPill(r.status)}</td>
-              <td>${approvalChips(r)}</td>
-              <td class="small"><span class="nowrap">${day(r.createdAt)}</span><div class="muted">${r.createdBy.split('@')[0]}</div></td>
+              <td>${deciderChip(r)}</td>
+              <td class="small"><span class="nowrap">${day(r.createdAt)}</span><div class="muted">by customer</div></td>
               <td><a class="chev" href="/refunds/${r.id}" aria-label="Open refund #${r.id}">${icon('chevron')}</a></td>
             </tr>`,
           )}
@@ -157,47 +153,8 @@ export function listPage(ctx: PageCtx, refunds: RefundView[], scope: string, can
   );
 }
 
-export function newRefundPage(
-  ctx: PageCtx,
-  customers: { id: string; name: string; email: string }[],
-  team: string,
-  error?: string,
-  values: { customerId?: string; amount?: string; reason?: string } = {},
-): string {
-  const tier = (ic: keyof typeof ICONS, color: string, title: string, text: string) =>
-    html`<div class="tier"><div class="ic ${color}">${icon(ic)}</div><div><b>${title}</b><span>${text}</span></div></div>`;
-  return layout(
-    'New request',
-    { ...ctx, active: 'new' },
-    html`<div class="head"><div><p class="eyebrow"><a href="/refunds">Requests</a> ${icon('chevron')} New</p><h1>New refund request</h1><p class="sub">For a ${team} customer.</p></div></div>
-    <div class="grid">
-      <form class="card" method="post" action="/refunds"><div class="card-b pt">
-        <input type="hidden" name="_csrf" value="${ctx.csrf}">
-        ${error ? html`<div class="notice err field">${icon('alert')}<span>${error}</span></div>` : ''}
-        <div class="field"><label for="amount">Amount</label><div class="amount"><span>$</span><input id="amount" name="amount" inputmode="decimal" placeholder="0.00" value="${values.amount ?? ''}" required></div></div>
-        <div class="field"><label for="customerId">Customer</label>
-          <span class="select"><select id="customerId" name="customerId" required>
-            <option value="">Choose a customer</option>
-            ${customers.map((c) => html`<option value="${c.id}" ${values.customerId === c.id ? new Html('selected') : ''}>${c.name} (${c.email})</option>`)}
-          </select></span></div>
-        <div class="field"><label for="reason">Reason</label><textarea id="reason" name="reason" required maxlength="500" placeholder="Why is this refund needed?">${values.reason ?? ''}</textarea></div>
-        <div class="row"><button class="btn wide" type="submit">Submit request</button><a class="btn secondary" href="/refunds">Cancel</a></div>
-      </div></form>
-      <div class="card"><div class="card-h pb"><h2>Who needs to sign off</h2></div>
-        <div class="tiers">
-          ${tier('checkCircle', 'green', '$500 or less', 'Approved instantly')}
-          ${tier('person', 'orange', 'Over $500', 'A manager approves')}
-          ${tier('shield', 'purple', 'Over $5,000', 'A manager and compliance approve')}
-        </div>
-        <div class="card-b pt0"><div class="notice info">${icon('info')}<span>Nobody can approve their own request.</span></div></div>
-      </div>
-    </div>`,
-  );
-}
-
 export function detailPage(ctx: PageCtx, d: RefundDetail, flash?: { kind: 'ok' | 'warn' | 'err'; text: string }, revealedSsn?: string): string {
   const r = d.refund;
-  const waiting = new Set(pendingApprovals(r));
   const li = (label: string, value: unknown) => html`<div class="li"><span class="lbl">${label}</span><span class="val">${value}</span></div>`;
   const flashIcon = flash?.kind === 'ok' ? icon('checkCircle') : icon(flash?.kind === 'err' ? 'alert' : 'info');
   return layout(
@@ -215,8 +172,8 @@ export function detailPage(ctx: PageCtx, d: RefundDetail, flash?: { kind: 'ok' |
           ${li('SSN', revealedSsn ? html`<span class="revealed">${revealedSsn}</span>` : html`<span class="mono">${r.customerSsnMasked}</span>`)}
           ${li('Reason', r.reason)}
           ${li('Team', r.team)}
-          ${li('Requested by', r.createdBy)}
-          ${li('Requested', when(r.createdAt))}
+          ${li('Submitted by', 'Customer')}
+          ${li('Submitted', when(r.createdAt))}
         </div></div>
         ${
           d.canRevealSsn && !revealedSsn
@@ -231,26 +188,24 @@ export function detailPage(ctx: PageCtx, d: RefundDetail, flash?: { kind: 'ok' |
         }
       </div>
       <div>
-        <div class="card"><div class="card-h"><h2>Sign-offs</h2></div>
-          ${
-            r.requiredApprovals.length === 0
-              ? html`<ul class="tl"><li><span class="node done">${icon('check')}</span><div class="t"><b>Approved automatically</b><span class="muted">$500 or less needs no sign-off.</span></div></li></ul>`
-              : html`<ul class="tl">${r.requiredApprovals.map((role) => {
-                  const dec = r.decisions.find((x) => x.role === role);
-                  const state = dec ? (dec.decision === 'approve' ? 'done' : 'no') : waiting.has(role) && r.status === 'pending' ? 'wait' : '';
-                  const label = dec ? (dec.decision === 'approve' ? 'Approved' : 'Rejected') : r.status === 'pending' ? 'Waiting for sign-off' : 'Not needed';
-                  return html`<li><span class="node ${state}">${dec ? icon(dec.decision === 'approve' ? 'check' : 'x') : icon('clock')}</span>
-                    <div class="t"><b>${roleName(role)}</b><span class="muted">${label}${dec ? html` · ${dec.decidedBy} · ${when(dec.decidedAt)}` : ''}</span>
-                    ${dec?.comment ? html`<blockquote>${dec.comment}</blockquote>` : ''}</div></li>`;
-                })}</ul>`
-          }
+        <div class="card"><div class="card-h"><h2>Approval</h2></div>
+          <ul class="tl">${(() => {
+            const dec = r.decisions[0];
+            if (dec) {
+              return html`<li><span class="node ${dec.decision === 'approve' ? 'done' : 'no'}">${icon(dec.decision === 'approve' ? 'check' : 'x')}</span>
+                <div class="t"><b>${dec.decision === 'approve' ? 'Approved' : 'Rejected'} by ${roleName(dec.role).toLowerCase()}</b><span class="muted">${dec.decidedBy} · ${when(dec.decidedAt)}</span>
+                ${dec.comment ? html`<blockquote>${dec.comment}</blockquote>` : ''}</div></li>`;
+            }
+            return html`<li><span class="node wait">${icon('clock')}</span><div class="t"><b>Waiting for a decision</b>
+              <span class="muted">${managerOnly(r) ? `Over ${formatCents(ANY_ROLE_MAX_CENTS)}: only a manager can approve or reject.` : `${formatCents(ANY_ROLE_MAX_CENTS)} or less: any agent, manager or compliance reviewer can approve or reject.`}</span></div></li>`;
+          })()}</ul>
         </div>
         <div class="card"><div class="card-h"><h2>Decision</h2></div><div class="card-b">
           ${
             d.decide.allowed
               ? html`<form method="post" action="/refunds/${r.id}/decision">
               <input type="hidden" name="_csrf" value="${ctx.csrf}">
-              <div class="notice info field">${icon('shield')}<span>You're signing off as <b>${roleName(d.decide.role)}</b>.</span></div>
+              <div class="notice info field">${icon('shield')}<span>You're deciding as <b>${roleName(d.decide.role)}</b>.</span></div>
               <div class="field"><label for="comment">Comment (optional)</label><textarea id="comment" name="comment" maxlength="500" placeholder="Add a note for the record"></textarea></div>
               <div class="row"><button class="btn wide" name="decision" value="approve" type="submit">${icon('check')}Approve</button><button class="btn danger wide" name="decision" value="reject" type="submit">${icon('x')}Reject</button></div>
             </form>`

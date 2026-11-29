@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DataSource } from '../src/platform/datasource.js';
 import { Platform, PlatformDenied } from '../src/platform/index.js';
-import { ADAPTERS, agent, compliance, CUSTOMER, lastAudit, manager, OTHER_CUSTOMER, otherTeamAgent, setupWorld } from './helpers.js';
+import { ADAPTERS, agent, compliance, CUSTOMER, lastAudit, manager, OTHER_CUSTOMER, otherTeamAgent, setupWorld, submitRefund } from './helpers.js';
 
 async function denied(p: Promise<unknown>): Promise<PlatformDenied> {
   const err = await p.then(
@@ -44,7 +44,7 @@ describe.each(ADAPTERS)('platform rules (%s adapter)', (kind) => {
 
   describe('row access', () => {
     it("an agent can't list or open another team's refunds", async () => {
-      const r = await platform.createRefund(agent, { amount: '120', customerId: CUSTOMER.id, reason: 'Duplicate charge' });
+      const r = await submitRefund(ds, { dollars: 120 });
 
       const visible = await platform.listRefunds(otherTeamAgent);
       expect(visible.map((x) => x.id)).not.toContain(r.id);
@@ -55,8 +55,8 @@ describe.each(ADAPTERS)('platform rules (%s adapter)', (kind) => {
     });
 
     it('agents and managers see their own team; compliance sees every team', async () => {
-      const mine = await platform.createRefund(agent, { amount: '50', customerId: CUSTOMER.id, reason: 'Fee refund' });
-      const theirs = await platform.createRefund(otherTeamAgent, { amount: '60', customerId: OTHER_CUSTOMER.id, reason: 'Fee refund' });
+      const mine = await submitRefund(ds, { dollars: 50 });
+      const theirs = await submitRefund(ds, { team: 'card-disputes', customer: OTHER_CUSTOMER, dollars: 60 });
 
       expect((await platform.listRefunds(manager)).map((r) => r.id)).toEqual([mine.id]);
       expect((await platform.listRefunds(otherTeamAgent)).map((r) => r.id)).toEqual([theirs.id]);
@@ -64,7 +64,7 @@ describe.each(ADAPTERS)('platform rules (%s adapter)', (kind) => {
     });
 
     it("a manager can't approve another team's refund", async () => {
-      const r = await platform.createRefund(otherTeamAgent, { amount: '900', customerId: OTHER_CUSTOMER.id, reason: 'Outage credit' });
+      const r = await submitRefund(ds, { team: 'card-disputes', customer: OTHER_CUSTOMER, dollars: 900 });
       expect((await denied(platform.decide(manager, r.id, 'approve'))).code).toBe('no_access');
       expect(await lastAudit(ds)).toMatchObject({ action: 'approve', result: 'denied' });
     });
@@ -72,7 +72,7 @@ describe.each(ADAPTERS)('platform rules (%s adapter)', (kind) => {
 
   describe('SSN masking', () => {
     it('masks the SSN for everyone by default, including compliance', async () => {
-      const r = await platform.createRefund(agent, { amount: '75', customerId: CUSTOMER.id, reason: 'Late fee' });
+      const r = await submitRefund(ds, { dollars: 75 });
       for (const actor of [agent, manager, compliance]) {
         const list = await platform.listRefunds(actor);
         const detail = await platform.getRefund(actor, r.id);
@@ -82,7 +82,7 @@ describe.each(ADAPTERS)('platform rules (%s adapter)', (kind) => {
     });
 
     it('only compliance can reveal, only with a reason, and both outcomes are audited', async () => {
-      const r = await platform.createRefund(agent, { amount: '75', customerId: CUSTOMER.id, reason: 'Late fee' });
+      const r = await submitRefund(ds, { dollars: 75 });
 
       expect((await denied(platform.revealSsn(agent, r.id, 'I want to see it'))).code).toBe('not_permitted');
       expect(await lastAudit(ds)).toMatchObject({ actorEmail: agent.email, action: 'reveal_ssn', result: 'denied' });
@@ -96,78 +96,69 @@ describe.each(ADAPTERS)('platform rules (%s adapter)', (kind) => {
   });
 
   describe('approvals', () => {
-    it('$500 or less is approved on creation', async () => {
-      const r = await platform.createRefund(agent, { amount: '300', customerId: CUSTOMER.id, reason: 'Small refund' });
-      expect(r).toMatchObject({ status: 'approved', requiredApprovals: [] });
-      const atLimit = await platform.createRefund(agent, { amount: '500.00', customerId: CUSTOMER.id, reason: 'At limit' });
-      expect(atLimit.status).toBe('approved');
+    it('agents, managers and compliance can each approve or reject $500 or less', async () => {
+      const a = await submitRefund(ds, { dollars: 300 });
+      expect(await platform.decide(agent, a.id, 'approve')).toMatchObject({ status: 'approved', decisions: [{ role: 'agent', decidedBy: agent.email }] });
+      const c = await submitRefund(ds, { dollars: 500 });
+      expect(await platform.decide(compliance, c.id, 'reject')).toMatchObject({ status: 'rejected', decisions: [{ role: 'compliance' }] });
+      const m = await submitRefund(ds, { dollars: 450 });
+      expect((await platform.decide(manager, m.id, 'approve')).status).toBe('approved');
     });
 
-    it('$600 needs a manager', async () => {
-      const r = await platform.createRefund(agent, { amount: '600', customerId: CUSTOMER.id, reason: 'Medium refund' });
-      expect(r).toMatchObject({ status: 'pending', requiredApprovals: ['manager'] });
-
-      expect((await denied(platform.decide(agent, r.id, 'approve'))).code).toBe('self_approval');
-      expect((await denied(platform.decide(compliance, r.id, 'approve'))).code).toBe('not_permitted');
-      expect(await lastAudit(ds)).toMatchObject({ actorEmail: compliance.email, action: 'approve', result: 'denied' });
-
-      expect((await platform.decide(manager, r.id, 'approve')).status).toBe('approved');
+    it('over $500 only a manager can decide, and refusals are audited', async () => {
+      const r = await submitRefund(ds, { dollars: 500.01 });
+      for (const [actor, decision] of [[agent, 'approve'], [agent, 'reject'], [compliance, 'approve'], [compliance, 'reject']] as const) {
+        const detail = await platform.getRefund(actor, r.id);
+        expect(detail.decide).toMatchObject({ allowed: false, code: 'not_permitted' });
+        const err = await denied(platform.decide(actor, r.id, decision));
+        expect(err.code).toBe('not_permitted');
+        expect(err.message).toMatch(/only be approved or rejected by a manager/);
+        expect(await lastAudit(ds)).toMatchObject({ actorEmail: actor.email, action: decision, result: 'denied' });
+      }
+      expect((await platform.decide(manager, r.id, 'reject')).status).toBe('rejected');
     });
 
-    it('$6,000 needs a manager AND compliance', async () => {
-      const r = await platform.createRefund(agent, { amount: '6,000', customerId: CUSTOMER.id, reason: 'Large refund' });
-      expect(r).toMatchObject({ status: 'pending', requiredApprovals: ['manager', 'compliance'] });
-
-      const afterManager = await platform.decide(manager, r.id, 'approve');
-      expect(afterManager.status).toBe('pending');
-      expect((await denied(platform.decide(manager, r.id, 'approve'))).code).toBe('already_signed');
-
-      const afterCompliance = await platform.decide(compliance, r.id, 'approve');
-      expect(afterCompliance.status).toBe('approved');
-      expect(afterCompliance.decisions.map((d) => d.role)).toEqual(['manager', 'compliance']);
+    it('a manager can approve any amount', async () => {
+      const r = await submitRefund(ds, { dollars: 12_000 });
+      expect(await platform.decide(manager, r.id, 'approve')).toMatchObject({ status: 'approved', decisions: [{ role: 'manager' }] });
     });
 
-    it('refuses self-approval with a clear message and audits the attempt', async () => {
-      const r = await platform.createRefund(manager, { amount: '700', customerId: CUSTOMER.id, reason: 'Manager request' });
-
-      const detail = await platform.getRefund(manager, r.id);
-      expect(detail.decide).toMatchObject({ allowed: false, code: 'self_approval' });
-
+    it('refuses self-approval when an employee is also the requesting customer, and audits it', async () => {
+      const r = await submitRefund(ds, { dollars: 700, createdBy: manager.email });
+      expect((await platform.getRefund(manager, r.id)).decide).toMatchObject({ allowed: false, code: 'self_approval' });
       const err = await denied(platform.decide(manager, r.id, 'approve'));
-      expect(err.code).toBe('self_approval');
       expect(err.message).toMatch(/self-approval isn't allowed/i);
       expect(await lastAudit(ds)).toMatchObject({ actorEmail: manager.email, action: 'self_approval_attempt', result: 'denied', target: `refund:${r.id}` });
       expect((await platform.getRefund(compliance, r.id)).refund.status).toBe('pending');
     });
 
     it('a decided refund cannot change', async () => {
-      const r = await platform.createRefund(agent, { amount: '900', customerId: CUSTOMER.id, reason: 'Rejected later' });
-      expect((await platform.decide(manager, r.id, 'reject')).status).toBe('rejected');
-      const err = await denied(platform.decide(compliance, r.id, 'approve'));
-      expect(err.code).toBe('already_decided');
+      const r = await submitRefund(ds, { dollars: 200 });
+      expect((await platform.decide(agent, r.id, 'reject')).status).toBe('rejected');
+      expect((await denied(platform.decide(manager, r.id, 'approve'))).code).toBe('already_decided');
       expect(await lastAudit(ds)).toMatchObject({ action: 'approve', result: 'denied' });
-      await expect(ds.recordDecision({ refundId: r.id, decidedBy: compliance.email, role: 'compliance', decision: 'approve', comment: '', newStatus: 'approved' })).rejects.toThrow();
+      await expect(ds.recordDecision({ refundId: r.id, decidedBy: manager.email, role: 'manager', decision: 'approve', comment: '', newStatus: 'approved' })).rejects.toThrow();
     });
 
-    it('enforces amount and input rules in the data layer, and audits refusals', async () => {
-      for (const amount of ['0', '-5', 'abc', '25000.01', '1.234']) {
-        expect((await denied(platform.createRefund(agent, { amount, customerId: CUSTOMER.id, reason: 'Bad amount' }))).code).toBe('invalid_input');
-        expect(await lastAudit(ds)).toMatchObject({ action: 'create_refund', result: 'denied' });
-      }
-      expect((await denied(platform.createRefund(agent, { amount: '10', customerId: 'cus_nope', reason: 'Unknown customer' }))).code).toBe('invalid_input');
-      expect((await denied(platform.createRefund(compliance, { amount: '10', customerId: CUSTOMER.id, reason: 'Compliance' }))).code).toBe('not_permitted');
-      expect(await lastAudit(ds)).toMatchObject({ actorEmail: compliance.email, action: 'create_refund', result: 'denied' });
+    it('the data layer refuses a non-manager decision over $500 even if the policy check is bypassed', async () => {
+      const r = await submitRefund(ds, { dollars: 800 });
+      await expect(ds.recordDecision({ refundId: r.id, decidedBy: agent.email, role: 'agent', decision: 'approve', comment: '', newStatus: 'approved' })).rejects.toThrow(/manager/);
+    });
+
+    it('rejects decisions other than approve or reject', async () => {
+      const r = await submitRefund(ds, { dollars: 100 });
+      expect((await denied(platform.decide(manager, r.id, 'refund-it' as 'approve'))).code).toBe('invalid_input');
     });
   });
 
   describe('audit', () => {
     it('records every successful action', async () => {
-      const r = await platform.createRefund(agent, { amount: '6000', customerId: CUSTOMER.id, reason: 'Audit trail' });
+      const r = await submitRefund(ds, { dollars: 6000 });
+      await platform.getRefund(manager, r.id);
       await platform.decide(manager, r.id, 'approve');
-      await platform.decide(compliance, r.id, 'approve');
       await platform.listAudit(compliance);
       const actions = (await ds.listAudit()).map((e) => `${e.action}:${e.result}`).reverse();
-      expect(actions).toEqual(['create_refund:success', 'approve:success', 'approve:success', 'view_audit:success']);
+      expect(actions).toEqual(['view_refund:success', 'approve:success', 'view_audit:success']);
     });
 
     it('only compliance can read the audit log', async () => {
@@ -188,8 +179,9 @@ describe.each(ADAPTERS)('platform rules (%s adapter)', (kind) => {
         },
       });
       const fragile = new Platform(failingAudit as DataSource);
-      await expect(fragile.createRefund(agent, { amount: '42', customerId: CUSTOMER.id, reason: 'Should roll back' })).rejects.toThrow('audit down');
-      expect(await ds.listRefunds({ teams: 'all' })).toHaveLength(0);
+      const r = await submitRefund(ds, { dollars: 42 });
+      await expect(fragile.decide(manager, r.id, 'approve')).rejects.toThrow('audit down');
+      expect(await ds.getRefund(r.id)).toMatchObject({ status: 'pending', decisions: [] });
     });
 
     it('exposes no way to update or delete audit rows', async () => {

@@ -3,7 +3,6 @@ export type DenialCode =
   | 'not_permitted'
   | 'self_approval'
   | 'already_decided'
-  | 'already_signed'
   | 'invalid_input'
   | 'not_found';
 
@@ -18,7 +17,7 @@ export class PlatformDenied extends Error {
   get httpStatus(): number {
     if (this.code === 'invalid_input') return 400;
     if (this.code === 'not_found') return 404;
-    if (this.code === 'already_decided' || this.code === 'already_signed') return 409;
+    if (this.code === 'already_decided') return 409;
     return 403;
   }
 }

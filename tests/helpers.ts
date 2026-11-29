@@ -43,3 +43,16 @@ export async function lastAudit(ds: DataSource) {
   const [latest] = await ds.listAudit();
   return latest!;
 }
+
+/** Stands in for a customer submitting a refund request; employees never create refunds. */
+export async function submitRefund(ds: DataSource, opts: { team?: string; customer?: typeof CUSTOMER; dollars: number; createdBy?: string }) {
+  const customer = opts.customer ?? CUSTOMER;
+  return ds.createRefund({
+    team: opts.team ?? 'payments-ops',
+    customerId: customer.id,
+    amountCents: Math.round(opts.dollars * 100),
+    reason: 'Customer request',
+    status: 'pending',
+    createdBy: opts.createdBy ?? customer.email,
+  });
+}

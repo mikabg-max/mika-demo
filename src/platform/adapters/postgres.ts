@@ -1,7 +1,6 @@
 import pg from 'pg';
 import type { DataSource } from '../datasource.js';
 import type {
-  ApprovalRole,
   AuditEntry,
   CustomerRecord,
   DecisionRecord,
@@ -16,7 +15,7 @@ type Queryable = pg.Pool | pg.PoolClient;
 
 const REFUND_SELECT = `
   SELECT r.id::text, r.team, r.customer_id, c.name AS customer_name, c.email AS customer_email, c.ssn AS customer_ssn,
-         r.amount_cents, r.reason, r.status, r.required_approvals, r.created_by, r.created_at
+         r.amount_cents, r.reason, r.status, r.created_by, r.created_at
   FROM refunds r JOIN customers c ON c.id = r.customer_id`;
 
 function iso(v: unknown): string {
@@ -81,7 +80,6 @@ export class PostgresDataSource implements DataSource {
       amountCents: Number(r.amount_cents),
       reason: String(r.reason),
       status: r.status as RefundRecord['status'],
-      requiredApprovals: r.required_approvals as ApprovalRole[],
       createdBy: String(r.created_by),
       createdAt: iso(r.created_at),
       decisions: decisions.get(String(r.id)) ?? [],
@@ -105,9 +103,9 @@ export class PostgresDataSource implements DataSource {
 
   async createRefund(n: NewRefund): Promise<RefundRecord> {
     const { rows } = await this.q.query(
-      `INSERT INTO refunds (team, customer_id, amount_cents, reason, status, required_approvals, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id::text`,
-      [n.team, n.customerId, n.amountCents, n.reason, n.status, n.requiredApprovals, n.createdBy],
+      `INSERT INTO refunds (team, customer_id, amount_cents, reason, status, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id::text`,
+      [n.team, n.customerId, n.amountCents, n.reason, n.status, n.createdBy],
     );
     return (await this.getRefund(rows[0].id))!;
   }
@@ -121,7 +119,7 @@ export class PostgresDataSource implements DataSource {
       d.decision,
       d.comment,
     ]);
-    if (d.newStatus !== 'pending') await this.q.query(`UPDATE refunds SET status = $2 WHERE id = $1`, [d.refundId, d.newStatus]);
+    await this.q.query(`UPDATE refunds SET status = $2 WHERE id = $1`, [d.refundId, d.newStatus]);
     return (await this.getRefund(d.refundId))!;
   }
 
